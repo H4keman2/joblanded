@@ -258,8 +258,9 @@ function AccountPage() {
       navigate({ to: "/", replace: true });
     },
     onError: (e: Error) => {
+      // Keep the dialog open on failure: closing it also wipes the typed email
+      // confirmation (onOpenChange clears it), forcing the user to retype it.
       toast.error(e.message);
-      setDeleteDialogOpen(false);
     },
   });
 
