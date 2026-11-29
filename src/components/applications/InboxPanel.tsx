@@ -83,8 +83,11 @@ export function InboxPanel({
     enabled: pro.isPro,
   });
 
+  // Keep the previous proposal visible while a re-parse is in flight: clearing
+  // it here meant a failed re-parse destroyed the good proposal the user
+  // still had. The record buttons are disabled while parsing (below), so the
+  // stale proposal can't be logged against the new email.
   const parseMutation = useMutation({
-    onMutate: () => setResult(null),
     mutationFn: () =>
       runParse({ data: { subject: subject.trim(), body: body.trim(), licenseKey: pro.key ?? "" } }),
     onSuccess: (data) => {
@@ -251,7 +254,7 @@ export function InboxPanel({
             {canMove && (
               <Button
                 onClick={() => recordMutation.mutate(true)}
-                disabled={recordMutation.isPending}
+                disabled={recordMutation.isPending || parseMutation.isPending}
               >
                 Log it &amp; move to {STATUS_LABELS[result.suggestedStatus!]}
               </Button>
@@ -259,14 +262,14 @@ export function InboxPanel({
             <Button
               variant={canMove ? "outline" : "default"}
               onClick={() => recordMutation.mutate(false)}
-              disabled={recordMutation.isPending || !selectedId}
+              disabled={recordMutation.isPending || parseMutation.isPending || !selectedId}
             >
               Just log it
             </Button>
             <Button
               variant="ghost"
               onClick={() => setResult(null)}
-              disabled={recordMutation.isPending}
+              disabled={recordMutation.isPending || parseMutation.isPending}
             >
               Discard
             </Button>
