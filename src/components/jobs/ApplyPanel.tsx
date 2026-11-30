@@ -40,17 +40,23 @@ export function ApplyPanel({ jobId, sourceUrl }: { jobId: string; sourceUrl: str
   const [editing, setEditing] = useState(false);
 
   const mutation = useMutation({
-    mutationFn: (applicationUrl?: string) =>
+    mutationFn: (input: { applicationUrl?: string | null | undefined; clearing?: boolean }) =>
       apply({
         data: {
           jobId,
           status: app && app.status !== "saved" ? (app.status as "applied") : "applied",
-          ...(applicationUrl ? { applicationUrl } : {}),
+          ...(input.applicationUrl === null
+            ? { applicationUrl: null }
+            : input.applicationUrl
+              ? { applicationUrl: input.applicationUrl }
+              : {}),
           appliedDate: todayStr(),
         },
       }),
-    onSuccess: async () => {
-      toast.success("Marked as applied — it's now in your tracker");
+    onSuccess: async (_r, v) => {
+      toast.success(
+        v.clearing ? "Application link removed" : "Marked as applied — it's now in your tracker",
+      );
       setUrl("");
       setEditing(false);
       await Promise.all(
@@ -161,7 +167,12 @@ export function ApplyPanel({ jobId, sourceUrl }: { jobId: string; sourceUrl: str
               toast.error("That link needs a full address — paste it starting with https://");
               return;
             }
-            mutation.mutate(link || undefined);
+            // Clearing the field while editing removes the saved link; an
+            // empty first save just leaves it unset.
+            mutation.mutate({
+              applicationUrl: editing && !link ? null : link || undefined,
+              clearing: editing && !link,
+            });
           }}
         >
           <Input
@@ -177,11 +188,15 @@ export function ApplyPanel({ jobId, sourceUrl }: { jobId: string; sourceUrl: str
             aria-label="Application link"
             className="h-9 text-sm"
           />
-          <Button type="submit" size="sm" disabled={mutation.isPending || (applied && !url.trim())}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={mutation.isPending || (applied && !editing && !url.trim())}
+          >
             {mutation.isPending && (
               <Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 animate-spin" />
             )}
-            {applied ? "Save link" : "I applied"}
+            {applied ? (editing && !url.trim() ? "Remove link" : "Save link") : "I applied"}
           </Button>
           {editing && (
             <Button

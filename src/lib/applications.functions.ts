@@ -164,6 +164,7 @@ const jobStatusInput = z.object({
     .max(2000)
     .url()
     .refine((u) => /^https?:\/\//i.test(u), "Link must start with http(s)://")
+    .nullable()
     .optional(),
   // Client-supplied local calendar date (YYYY-MM-DD); falls back to the
   // server date when absent so older callers keep working.
@@ -202,7 +203,11 @@ export const setJobStatus = createServerFn({ method: "POST" })
     const shouldStampApplied = data.status !== "saved" && !existing?.date_applied;
     const values = {
       status: data.status,
-      ...(data.applicationUrl ? { application_url: data.applicationUrl } : {}),
+      ...(data.applicationUrl === null
+        ? { application_url: null }
+        : data.applicationUrl
+          ? { application_url: data.applicationUrl }
+          : {}),
       ...(shouldStampApplied
         ? { date_applied: appliedDate, follow_up_date: addBusinessDays(appliedDate, 2) }
         : {}),
