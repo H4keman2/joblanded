@@ -307,6 +307,10 @@ function ApplicationsPage() {
 
   // Which row is revealing the date picker to (re-)add a follow-up reminder.
   const [addingFollowUpId, setAddingFollowUpId] = useState<string | null>(null);
+  // The date picked in that row's picker, held in state so a failed save
+  // doesn't lose it: the input used to be hardcoded to value="" and the
+  // picked date vanished with the failed attempt.
+  const [draftFollowUpDate, setDraftFollowUpDate] = useState("");
 
   async function handleRejectDecide(archiveIt: boolean) {
     if (!rejectTarget) return;
@@ -804,7 +808,7 @@ function ApplicationsPage() {
                               <Input
                                 type="date"
                                 aria-label={`Follow-up date for ${job?.title ?? "Untitled role"}`}
-                                value=""
+                                value={draftFollowUpDate}
                                 disabled={
                                   followUpMutation.isPending &&
                                   followUpMutation.variables?.id === app.id
@@ -813,6 +817,7 @@ function ApplicationsPage() {
                                 onChange={(e) => {
                                   const next = e.target.value;
                                   if (!next) return;
+                                  setDraftFollowUpDate(next);
                                   followUpMutation.mutate(
                                     {
                                       id: app.id,
@@ -821,16 +826,49 @@ function ApplicationsPage() {
                                     {
                                       // Stay open on failure so the error
                                       // toast isn't the end of the attempt.
-                                      onSuccess: () => setAddingFollowUpId(null),
+                                      // The picked date stays in state, so
+                                      // the user can retry it as-is.
+                                      onSuccess: () => {
+                                        setAddingFollowUpId(null);
+                                        setDraftFollowUpDate("");
+                                      },
                                     },
                                   );
                                 }}
                               />
+                              {followUpMutation.isError &&
+                                followUpMutation.variables?.id === app.id &&
+                                draftFollowUpDate && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs"
+                                    onClick={() =>
+                                      followUpMutation.mutate(
+                                        {
+                                          id: app.id,
+                                          follow_up_date: draftFollowUpDate,
+                                        },
+                                        {
+                                          onSuccess: () => {
+                                            setAddingFollowUpId(null);
+                                            setDraftFollowUpDate("");
+                                          },
+                                        },
+                                      )
+                                    }
+                                  >
+                                    Retry
+                                  </Button>
+                                )}
                               <Button
                                 size="sm"
                                 variant="ghost"
                                 className="h-7 text-xs"
-                                onClick={() => setAddingFollowUpId(null)}
+                                onClick={() => {
+                                  setAddingFollowUpId(null);
+                                  setDraftFollowUpDate("");
+                                }}
                               >
                                 Cancel
                               </Button>
@@ -840,7 +878,10 @@ function ApplicationsPage() {
                               size="sm"
                               variant="ghost"
                               className="h-7 text-xs"
-                              onClick={() => setAddingFollowUpId(app.id)}
+                              onClick={() => {
+                                setDraftFollowUpDate("");
+                                setAddingFollowUpId(app.id);
+                              }}
                             >
                               Add follow-up
                             </Button>
