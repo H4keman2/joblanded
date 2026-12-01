@@ -232,19 +232,26 @@ const followUpInput = z.object({
   id: z.string().uuid(),
   follow_up_date: z.string().nullable().optional(),
   follow_up_sent: z.boolean().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
 });
 
-// Lets the user nudge the suggested follow-up date, or mark the follow-up as
+// Lets the user nudge the suggested follow-up date, mark the follow-up as
 // actually sent (which the UI shows as done rather than as a still-pending
-// date). Either field is optional so each control on the page can update just
-// the one thing it touched.
+// date), or keep free-form notes on the application (e.g. interview details).
+// Each field is optional so each control on the page can update just the one
+// thing it touched.
 export const updateApplicationFollowUp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => followUpInput.parse(input))
   .handler(async ({ data, context }) => {
-    const values: { follow_up_date?: string | null; follow_up_sent?: boolean } = {};
+    const values: {
+      follow_up_date?: string | null;
+      follow_up_sent?: boolean;
+      notes?: string | null;
+    } = {};
     if (data.follow_up_date !== undefined) values.follow_up_date = data.follow_up_date;
     if (data.follow_up_sent !== undefined) values.follow_up_sent = data.follow_up_sent;
+    if (data.notes !== undefined) values.notes = data.notes;
     if (Object.keys(values).length === 0) throw new Error("Nothing to update");
 
     const { data: row, error } = await context.supabase

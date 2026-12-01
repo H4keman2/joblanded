@@ -283,8 +283,12 @@ function ApplicationsPage() {
   });
 
   const followUpMutation = useMutation({
-    mutationFn: (input: { id: string; follow_up_date?: string | null; follow_up_sent?: boolean }) =>
-      setFollowUp({ data: input }),
+    mutationFn: (input: {
+      id: string;
+      follow_up_date?: string | null;
+      follow_up_sent?: boolean;
+      notes?: string | null;
+    }) => setFollowUp({ data: input }),
     onSuccess: invalidateAll,
     onError: (e: Error) => toast.error(e.message),
   });
@@ -311,6 +315,12 @@ function ApplicationsPage() {
   // doesn't lose it: the input used to be hardcoded to value="" and the
   // picked date vanished with the failed attempt.
   const [draftFollowUpDate, setDraftFollowUpDate] = useState("");
+
+  // Which row is revealing the notes editor, and the draft text held in
+  // state so a failed save doesn't lose it (same discipline as the
+  // follow-up date above).
+  const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
+  const [draftNotes, setDraftNotes] = useState("");
 
   async function handleRejectDecide(archiveIt: boolean) {
     if (!rejectTarget) return;
@@ -733,6 +743,88 @@ function ApplicationsPage() {
                           ? ` · ${formatDate(app.last_event.event_date)}`
                           : ""}
                       </p>
+                    )}
+
+                    {editingNotesId === app.id ? (
+                      <div className="space-y-2">
+                        <Label htmlFor={`notes-${app.id}`} className="text-xs">
+                          Notes for {job?.title ?? "Untitled role"}
+                        </Label>
+                        <Textarea
+                          id={`notes-${app.id}`}
+                          value={draftNotes}
+                          onChange={(e) => setDraftNotes(e.target.value)}
+                          placeholder="Interview time, recruiter name, next steps…"
+                          rows={3}
+                          className="text-xs"
+                          disabled={
+                            followUpMutation.isPending && followUpMutation.variables?.id === app.id
+                          }
+                        />
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs"
+                            disabled={
+                              (followUpMutation.isPending &&
+                                followUpMutation.variables?.id === app.id) ||
+                              draftNotes.trim() === (app.notes ?? "")
+                            }
+                            onClick={() =>
+                              followUpMutation.mutate(
+                                {
+                                  id: app.id,
+                                  notes: draftNotes.trim() ? draftNotes.trim() : null,
+                                },
+                                {
+                                  // Stay open on failure so the error toast
+                                  // isn't the end of the attempt. The draft
+                                  // stays in state, so the user can retry
+                                  // it as-is.
+                                  onSuccess: () => {
+                                    setEditingNotesId(null);
+                                    setDraftNotes("");
+                                  },
+                                },
+                              )
+                            }
+                          >
+                            {followUpMutation.isPending && followUpMutation.variables?.id === app.id
+                              ? "Saving…"
+                              : "Save notes"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs"
+                            onClick={() => {
+                              setEditingNotesId(null);
+                              setDraftNotes("");
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        {app.notes && (
+                          <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                            {app.notes}
+                          </p>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-0 text-xs text-primary"
+                          onClick={() => {
+                            setDraftNotes(app.notes ?? "");
+                            setEditingNotesId(app.id);
+                          }}
+                        >
+                          {app.notes ? "Edit notes" : "Add notes"}
+                        </Button>
+                      </div>
                     )}
 
                     {submitted && (app.date_applied || app.follow_up_date) && (

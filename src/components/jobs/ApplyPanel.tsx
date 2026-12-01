@@ -131,6 +131,9 @@ export function ApplyPanel({ jobId, sourceUrl }: { jobId: string; sourceUrl: str
           </Link>
         )}
       </div>
+      {app?.notes && (
+        <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{app.notes}</p>
+      )}
       {link && (
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <a
