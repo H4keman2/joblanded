@@ -209,8 +209,8 @@ function ApplicationsPage() {
     isFetching: fetchingStats,
     refetch: refetchStats,
   } = useQuery({
-    queryKey: ["application-stats"],
-    queryFn: () => fetchStats(),
+    queryKey: ["application-stats", today],
+    queryFn: () => fetchStats({ data: { today } }),
   });
 
   const {

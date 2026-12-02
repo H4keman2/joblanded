@@ -173,12 +173,29 @@ export const deleteAccount = createServerFn({ method: "POST" })
 
 export const getApplicationStats = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        today: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      })
+      .optional()
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
     // "This week" = the last 7 calendar days including today — gives the
     // stats strip something to say about recent momentum, not just totals.
-    const sevenDaysAgo = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
+    // Anchored on the caller's local date, not the server's UTC date: after
+    // 7pm ET the UTC calendar day is already tomorrow, which used to drop
+    // the oldest day's additions a day early.
+    const today = data?.today ?? new Date().toISOString().slice(0, 10);
+    const sevenDaysAgo = new Date(new Date(`${today}T00:00:00Z`).getTime() - 6 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
 
     const [resumes, tailored, jobs, applications, jobsThisWeek, applicationsThisWeek] =
       await Promise.all([
