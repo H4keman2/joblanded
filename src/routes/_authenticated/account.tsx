@@ -781,6 +781,14 @@ function JobPreferencesSection() {
       toast.error("Pay floors are whole dollars — no cents.");
       return;
     }
+    // Reject letter-suffixed values like "150k" before the strip below
+    // silently mangles them ("150k" -> 150) with no warning — same guard
+    // EditJobDialog applies to the pay range fields.
+    const hasBadPayChars = /[^0-9,$.\s]/.test(rawPay);
+    if (hasBadPayChars) {
+      toast.error("Pay floor didn't look like a number — enter digits only.");
+      return;
+    }
     const digits = rawPay.replace(/[^0-9]/g, "");
     const payFloor = digits ? Number(digits) : null;
     if (payFloor != null && (!Number.isFinite(payFloor) || payFloor > 10_000_000)) {
