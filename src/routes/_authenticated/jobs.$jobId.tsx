@@ -303,8 +303,17 @@ function JobDetailPage() {
     onError: (e: Error) => toast.error(e.message || "Couldn't delete that version — try again."),
   });
 
-  const primaryEntry = versions[selected];
-  const secondaryEntry = compare === null ? undefined : versions[compare];
+  // A background refetch can return a shorter list (versions deleted
+  // elsewhere), leaving the stored indices past the end — clamp them at
+  // render so the page never claims "No tailored versions yet" while
+  // versions exist. A dangling compare target exits compare mode instead
+  // of clamping onto the selected version.
+  const selectedIndex = Math.min(selected, Math.max(0, versions.length - 1));
+  const compareIndex =
+    compare === null ? null : Math.min(compare, Math.max(0, versions.length - 1));
+  const safeCompare = compareIndex === selectedIndex ? null : compareIndex;
+  const primaryEntry = versions[selectedIndex];
+  const secondaryEntry = safeCompare === null ? undefined : versions[safeCompare];
   const primary = primaryEntry ? normalize(primaryEntry.content) : null;
   const secondary = secondaryEntry ? normalize(secondaryEntry.content) : null;
   const label = (i: number) => `v${i + 1}`;
@@ -521,12 +530,12 @@ function JobDetailPage() {
                       setSelected(i);
                       setCompare((c) => (c === i ? null : c));
                     }}
-                    aria-pressed={i === selected}
-                    aria-label={`Version ${i + 1}, angle: ${normalize(v.content).angle}${i === selected ? ", selected" : ""}`}
+                    aria-pressed={i === selectedIndex}
+                    aria-label={`Version ${i + 1}, angle: ${normalize(v.content).angle}${i === selectedIndex ? ", selected" : ""}`}
                     className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      i === selected
+                      i === selectedIndex
                         ? "bg-primary text-primary-foreground"
-                        : i === compare
+                        : i === safeCompare
                           ? "bg-secondary text-secondary-foreground ring-1 ring-primary"
                           : "bg-background text-muted-foreground hover:text-foreground"
                     }`}
@@ -593,13 +602,13 @@ function JobDetailPage() {
                 {primaryEntry && (
                   <AlertDialog>
                     <Hint
-                      tip={`Delete ${label(selected)} — this version's tailored resume and cover opener.`}
+                      tip={`Delete ${label(selectedIndex)} — this version's tailored resume and cover opener.`}
                     >
                       <AlertDialogTrigger asChild>
                         <Button
                           size="icon"
                           variant="ghost"
-                          aria-label={`Delete version ${selected + 1}`}
+                          aria-label={`Delete version ${selectedIndex + 1}`}
                           disabled={deleteVersion.isPending}
                         >
                           <Trash2 aria-hidden="true" className="h-4 w-4" />
@@ -610,9 +619,9 @@ function JobDetailPage() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>Delete this version?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          This removes {label(selected)} ({normalize(primaryEntry.content).angle}) —
-                          the tailored resume and cover opener for this framing. This can&apos;t be
-                          undone.
+                          This removes {label(selectedIndex)} (
+                          {normalize(primaryEntry.content).angle}) — the tailored resume and cover
+                          opener for this framing. This can&apos;t be undone.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -654,20 +663,20 @@ function JobDetailPage() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-pressed={compare !== null}
+                  aria-pressed={safeCompare !== null}
                   onClick={() =>
                     setCompare((c) =>
                       c === null
-                        ? (versions.map((_, i) => i).find((i) => i !== selected) ?? null)
+                        ? (versions.map((_, i) => i).find((i) => i !== selectedIndex) ?? null)
                         : null,
                     )
                   }
                 >
-                  {compare === null ? "Compare" : "Exit compare"}
+                  {safeCompare === null ? "Compare" : "Exit compare"}
                 </Button>
               )}
 
-              {compare !== null && (
+              {safeCompare !== null && (
                 <Hint tip="Word-level diff between the two versions: text only in the other version is struck through, text unique to this one is highlighted.">
                   <Button
                     size="sm"
@@ -712,23 +721,23 @@ function JobDetailPage() {
             ) : (
               <div className={`mt-5 grid gap-6 ${secondary ? "md:grid-cols-2" : ""}`}>
                 <DraftCard
-                  label={label(selected)}
+                  label={label(selectedIndex)}
                   draft={primary}
                   diffAgainst={secondary && showDiff ? secondary : undefined}
-                  fileNameHint={fileNameFor(job.data?.title, label(selected))}
+                  fileNameHint={fileNameFor(job.data?.title, label(selectedIndex))}
                 />
-                {secondary && compare !== null && (
+                {secondary && safeCompare !== null && (
                   <div className="border-t border-border pt-6 md:border-l md:border-t-0 md:pt-0 md:pl-6">
                     <div className="mb-3 flex flex-wrap gap-2">
                       {versions.map((v, i) =>
-                        i === selected ? null : (
+                        i === selectedIndex ? null : (
                           <button
                             key={v.id}
                             onClick={() => setCompare(i)}
-                            aria-pressed={i === compare}
+                            aria-pressed={i === safeCompare}
                             aria-label={`Compare with version ${i + 1}, angle: ${normalize(v.content).angle}`}
                             className={`rounded-full px-3 py-1 text-xs font-medium ${
-                              i === compare
+                              i === safeCompare
                                 ? "bg-secondary text-secondary-foreground ring-1 ring-primary"
                                 : "bg-background text-muted-foreground hover:text-foreground"
                             }`}
@@ -739,10 +748,10 @@ function JobDetailPage() {
                       )}
                     </div>
                     <DraftCard
-                      label={label(compare)}
+                      label={label(safeCompare)}
                       draft={secondary}
                       diffAgainst={showDiff ? primary : undefined}
-                      fileNameHint={fileNameFor(job.data?.title, label(compare))}
+                      fileNameHint={fileNameFor(job.data?.title, label(safeCompare))}
                     />
                   </div>
                 )}
