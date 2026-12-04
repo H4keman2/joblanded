@@ -156,7 +156,7 @@ export function ProAssist() {
         data: {
           jobId: offerJobId,
           licenseKey: pro.key ?? "",
-          base: Number(base),
+          base: Number(base.replace(/[$,\s]/g, "")),
           bonus: bonus.trim() || undefined,
           equity: equity.trim() || undefined,
           notes: notes.trim() || undefined,
@@ -171,8 +171,13 @@ export function ProAssist() {
     },
   });
 
-  const baseNum = Number(base);
-  const baseValid = Number.isInteger(baseNum) && baseNum > 0 && baseNum <= 10_000_000;
+  // Letters or other stray characters ("150k") must not be silently stripped
+  // to a smaller number — reject them with a message instead, the same guard
+  // the account pay floor and EditJobDialog use.
+  const baseHasBadChars = /[^0-9,$.\s]/.test(base);
+  const baseNum = Number(base.replace(/[$,\s]/g, ""));
+  const baseValid =
+    !baseHasBadChars && Number.isInteger(baseNum) && baseNum > 0 && baseNum <= 10_000_000;
 
   if (!pro.loaded) {
     return (
@@ -405,7 +410,7 @@ export function ProAssist() {
                       inputMode="numeric"
                       placeholder="165000"
                       value={base}
-                      onChange={(e) => setBase(e.target.value.replace(/[^0-9]/g, ""))}
+                      onChange={(e) => setBase(e.target.value)}
                       className="mt-1.5"
                     />
                   </div>
@@ -466,7 +471,9 @@ export function ProAssist() {
                 {(!offerJobId || !baseValid) && !offerMutation.isPending && (
                   <p className="w-full text-xs text-muted-foreground">
                     {base !== "" && !baseValid
-                      ? "Enter a whole-dollar base salary up to $10,000,000."
+                      ? baseHasBadChars
+                        ? "Base salary didn't look like a number — enter digits only."
+                        : "Enter a whole-dollar base salary up to $10,000,000."
                       : "Choose a posting and enter a base salary to evaluate."}
                   </p>
                 )}
