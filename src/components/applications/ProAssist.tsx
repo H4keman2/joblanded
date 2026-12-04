@@ -138,7 +138,8 @@ export function ProAssist() {
   const activeJobs = (jobs.data ?? []).filter((j) => !j.archived_at);
 
   const prepMutation = useMutation({
-    onMutate: () => setPrep(null),
+    // No onMutate clearing: a failed re-run must not wipe the previous good
+    // result — onSuccess replaces it only when the new run lands.
     mutationFn: (jobId: string) => runPrep({ data: { jobId, licenseKey: pro.key ?? "" } }),
     onSuccess: (data) => {
       setPrep(data as unknown as PrepResult);
@@ -150,7 +151,8 @@ export function ProAssist() {
   });
 
   const offerMutation = useMutation({
-    onMutate: () => setOffer(null),
+    // No onMutate clearing: same as prep — a failed re-run keeps the last
+    // good evaluation visible until a new one succeeds.
     mutationFn: () =>
       runOffer({
         data: {
