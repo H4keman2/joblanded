@@ -44,6 +44,13 @@ function payLine(min: number | null, max: number | null) {
   return fmt(min ?? max!);
 }
 
+/** "$150,000" pastes are common — strip currency formatting before parsing,
+ * mirroring the ProAssist base-salary handling. Returns undefined for blank. */
+function parseSalary(raw: string): number | undefined {
+  const cleaned = raw.replace(/[$,\s]/g, "");
+  return cleaned ? Number(cleaned) : undefined;
+}
+
 export function JobRecommendations() {
   const qc = useQueryClient();
   const fetchResume = useServerFn(getLatestResume);
@@ -96,8 +103,12 @@ export function JobRecommendations() {
   }, [resume.isLoading, resume.data, pro.isPro]);
 
   function runSearch() {
-    const min = salaryMin.trim() ? Number(salaryMin) : undefined;
-    const max = salaryMax.trim() ? Number(salaryMax) : undefined;
+    const min = parseSalary(salaryMin);
+    const max = parseSalary(salaryMax);
+    if ((min != null && Number.isNaN(min)) || (max != null && Number.isNaN(max))) {
+      toast.error("That salary didn't look like a number — enter digits only.");
+      return;
+    }
     if (min != null && max != null && min > max) {
       toast.error("Min salary should be lower than Max salary — check your range.");
       return;
@@ -217,9 +228,8 @@ export function JobRecommendations() {
             <Label htmlFor="rec-salary-min">Min salary</Label>
             <Input
               id="rec-salary-min"
-              type="number"
-              inputMode="numeric"
-              min={0}
+              type="text"
+              inputMode="decimal"
               value={salaryMin}
               onChange={(e) => setSalaryMin(e.target.value)}
               placeholder="Optional"
@@ -230,9 +240,8 @@ export function JobRecommendations() {
             <Label htmlFor="rec-salary-max">Max salary</Label>
             <Input
               id="rec-salary-max"
-              type="number"
-              inputMode="numeric"
-              min={0}
+              type="text"
+              inputMode="decimal"
               value={salaryMax}
               onChange={(e) => setSalaryMax(e.target.value)}
               placeholder="Optional"
