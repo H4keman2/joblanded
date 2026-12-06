@@ -154,7 +154,8 @@ export function ResumeReview({
   const activeJobs = (jobs.data ?? []).filter((j) => !j.archived_at);
 
   const reviewMutation = useMutation({
-    onMutate: () => setReview(null),
+    // No onMutate clearing: a failed re-run must not wipe the previous good
+    // result — onSuccess replaces it only when the new run lands.
     mutationFn: () => runReview({ data: { resumeId: resumeId!, licenseKey: pro.key ?? "" } }),
     onSuccess: (data) => {
       setReview(data as unknown as ReviewResult);
@@ -166,9 +167,10 @@ export function ResumeReview({
   });
 
   const previewMutation = useMutation({
+    // No onMutate clearing: a failed re-run must not wipe the previous good
+    // result — onSuccess replaces it only when the new run lands.
     mutationFn: (jobId: string) =>
       runPreview({ data: { resumeId: resumeId!, jobId, licenseKey: pro.key ?? "" } }),
-    onMutate: () => setPreview(null),
     onSuccess: (data) => {
       setPreview(data as unknown as PreviewResult);
     },
