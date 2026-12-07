@@ -230,7 +230,11 @@ export const setJobStatus = createServerFn({ method: "POST" })
 
 const followUpInput = z.object({
   id: z.string().uuid(),
-  follow_up_date: z.string().nullable().optional(),
+  follow_up_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
   follow_up_sent: z.boolean().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
 });
