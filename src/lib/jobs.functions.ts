@@ -234,9 +234,23 @@ export const updateJob = createServerFn({ method: "POST" })
         title: z.string().trim().min(1, "Give the role a title").max(200),
         company: z.string().max(200).optional(),
         location: z.string().max(200).optional(),
-        pay_min: z.number().nonnegative().nullable().optional(),
-        pay_max: z.number().nonnegative().nullable().optional(),
+        pay_min: z
+          .number()
+          .int("Salaries need whole dollars — no cents.")
+          .nonnegative()
+          .nullable()
+          .optional(),
+        pay_max: z
+          .number()
+          .int("Salaries need whole dollars — no cents.")
+          .nonnegative()
+          .nullable()
+          .optional(),
         source_url: z.string().url().optional().or(z.literal("")),
+      })
+      .refine((v) => v.pay_min == null || v.pay_max == null || v.pay_min <= v.pay_max, {
+        message: "The pay range is flipped — ‘Pay from’ should be lower than ‘Pay to’.",
+        path: ["pay_max"],
       })
       .parse(input),
   )
