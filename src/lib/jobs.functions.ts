@@ -168,8 +168,18 @@ Pay values are annual USD numbers when stated, otherwise null. Never invent fact
       { bucket: "add-job", limit: 20, windowMinutes: 60 },
     );
 
-    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    // Round: the model can return cents (150000.5), and every pay renderer
+    // shows the raw value — only JobRecommendations rounds. Sort the pair:
+    // a flipped range from the model would otherwise persist and reach the
+    // ProAssist prompt raw. Mirrors the updateJob rules.
+    const num = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
     const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
+
+    const payMin = num(extracted["pay_min"]);
+    const payMax = num(extracted["pay_max"]);
+    const [sortedMin, sortedMax] =
+      payMin != null && payMax != null && payMin > payMax ? [payMax, payMin] : [payMin, payMax];
 
     const { data: inserted, error: jobError } = await supabase
       .from("jobs")
@@ -178,8 +188,8 @@ Pay values are annual USD numbers when stated, otherwise null. Never invent fact
         title: str(extracted["title"]) ?? "Untitled role",
         company: str(extracted["company"]),
         location: str(extracted["location"]),
-        pay_min: num(extracted["pay_min"]),
-        pay_max: num(extracted["pay_max"]),
+        pay_min: sortedMin,
+        pay_max: sortedMax,
         source_url: url,
         description,
       })
