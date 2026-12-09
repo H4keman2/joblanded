@@ -692,18 +692,23 @@ export const rankRoles = createServerFn({ method: "GET" })
 
 const RECOMMEND_RESULTS = 12;
 
-const recommendInput = z.object({
-  licenseKey: z.string(),
-  keyword: z.string().trim().max(200).optional(),
-  // When true, ignore keyword entirely (both the caller's and the resume's
-  // top title) and browse broadly by location/salary only, ranking purely
-  // on fit score — for "don't make me pick a title, just show my best
-  // matches" rather than searching one role at a time.
-  anyTitle: z.boolean().optional(),
-  location: z.string().trim().max(200).optional(),
-  salaryMin: z.number().int().positive().max(10_000_000).optional(),
-  salaryMax: z.number().int().positive().max(10_000_000).optional(),
-});
+const recommendInput = z
+  .object({
+    licenseKey: z.string(),
+    keyword: z.string().trim().max(200).optional(),
+    // When true, ignore keyword entirely (both the caller's and the resume's
+    // top title) and browse broadly by location/salary only, ranking purely
+    // on fit score — for "don't make me pick a title, just show my best
+    // matches" rather than searching one role at a time.
+    anyTitle: z.boolean().optional(),
+    location: z.string().trim().max(200).optional(),
+    salaryMin: z.number().int().positive().max(10_000_000).optional(),
+    salaryMax: z.number().int().positive().max(10_000_000).optional(),
+  })
+  .refine((v) => v.salaryMin == null || v.salaryMax == null || v.salaryMin <= v.salaryMax, {
+    message: "Min salary should be lower than Max salary — check your range.",
+    path: ["salaryMax"],
+  });
 
 interface AdzunaResult {
   id?: string;
