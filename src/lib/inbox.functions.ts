@@ -101,6 +101,12 @@ const recordInput = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  // Client-supplied local calendar date (YYYY-MM-DD); falls back to the
+  // server date when absent so older callers keep working.
+  today: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   subject: z.string().trim().max(500).default(""),
   summary: z.string().trim().max(1000).default(""),
   applyStatus: z.boolean().default(false),
@@ -129,7 +135,7 @@ export const recordApplicationEvent = createServerFn({ method: "POST" })
 
       const suggested = suggestedStatusForEvent(data.eventType);
       if (data.applyStatus && suggested) {
-        const appliedDate = data.eventDate ?? new Date().toISOString().slice(0, 10);
+        const appliedDate = data.eventDate ?? data.today ?? new Date().toISOString().slice(0, 10);
         const shouldStampApplied = suggested !== "saved" && !app.date_applied;
         const { error: updateError } = await supabase
           .from("applications")

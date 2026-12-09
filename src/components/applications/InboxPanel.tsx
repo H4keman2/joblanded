@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { usePro, toastProError } from "@/lib/pro-store";
+import { todayStr } from "@/lib/dates";
 import {
   listApplicationEvents,
   parseApplicationEmail,
@@ -105,6 +106,7 @@ export function InboxPanel({
           applicationId: selectedId || null,
           eventType: result!.parsed.eventType,
           eventDate: result!.parsed.eventDate,
+          today: todayStr(),
           subject: subject.trim(),
           summary: result!.parsed.summary,
           applyStatus,
