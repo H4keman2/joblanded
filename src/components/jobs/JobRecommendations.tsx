@@ -137,7 +137,9 @@ export function JobRecommendations() {
   const add = useMutation({
     mutationFn: (job: RecommendedJob) => saveJob({ data: { description: "", sourceUrl: job.url } }),
     onSuccess: (row, job) => {
-      toast.success(row.alreadySaved ? "Already saved" : "Job saved");
+      toast.success(
+        row.restored ? "Restored from archived" : row.alreadySaved ? "Already saved" : "Job saved",
+      );
       setResults((rows) => (rows ?? []).filter((r) => r.id !== job.id));
       void qc.invalidateQueries({ queryKey: ["jobs"] });
     },

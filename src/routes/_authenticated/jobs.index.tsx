@@ -210,7 +210,9 @@ function JobsPage() {
   const addMutation = useMutation({
     mutationFn: (input: { description: string; sourceUrl: string }) => create({ data: input }),
     onSuccess: (job) => {
-      toast.success(job.alreadySaved ? "Already saved" : "Job saved");
+      toast.success(
+        job.restored ? "Restored from archived" : job.alreadySaved ? "Already saved" : "Job saved",
+      );
       setDescription("");
       setSourceUrl("");
       setOpen(false);

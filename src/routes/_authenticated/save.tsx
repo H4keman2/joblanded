@@ -82,9 +82,11 @@ function QuickSavePage() {
       create({ data: { description: description.trim(), sourceUrl: sourceUrl.trim() } }),
     onSuccess: (job) => {
       toast.success(
-        job.alreadySaved
-          ? "Already saved — it's on your Jobs page now"
-          : "Saved — it's on your Jobs page now",
+        job.restored
+          ? "Restored from archived — it's on your Jobs page now"
+          : job.alreadySaved
+            ? "Already saved — it's on your Jobs page now"
+            : "Saved — it's on your Jobs page now",
       );
       void qc.invalidateQueries({ queryKey: ["jobs"] });
       void navigate({ to: "/jobs" });

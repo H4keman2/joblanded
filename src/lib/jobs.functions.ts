@@ -139,7 +139,8 @@ export async function createJobForUser(
   // (and burn a rate-limited AI extraction each time). Check first when a
   // URL was given; description-only saves have nothing to match on.
   const url = input.sourceUrl?.trim() || null;
-  const jobColumns = "id, title, company, location, pay_min, pay_max, source_url, date_added";
+  const jobColumns =
+    "id, title, company, location, pay_min, pay_max, source_url, date_added, archived_at";
   const { data: existing } = url
     ? await supabase
         .from("jobs")
@@ -150,8 +151,22 @@ export async function createJobForUser(
     : { data: null };
 
   let job;
+  let restored = false;
   if (existing) {
     job = existing;
+    // Re-saving an archived posting's URL used to dead-end: dedupe returned
+    // the row and the toast said "Already saved", but it stayed archived and
+    // invisible in the active list. Saving it again means they want it back.
+    if (existing.archived_at) {
+      const { error: restoreError } = await supabase
+        .from("jobs")
+        .update({ archived_at: null })
+        .eq("id", existing.id)
+        .eq("user_id", userId);
+      if (restoreError) throw new Error(restoreError.message);
+      job = { ...existing, archived_at: null };
+      restored = true;
+    }
   } else {
     const description =
       input.description.trim().length >= 80
@@ -209,7 +224,7 @@ Pay values are annual USD numbers when stated, otherwise null. Never invent fact
     );
   if (appError) throw new Error(appError.message);
 
-  return { ...job, alreadySaved: existing !== null };
+  return { ...job, alreadySaved: existing !== null, restored };
 }
 
 export const addJob = createServerFn({ method: "POST" })
