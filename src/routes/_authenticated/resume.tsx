@@ -75,6 +75,13 @@ function ResumePage() {
   // unsaved profile edits. rawText is deliberately not covered — the form
   // already tells users raw-text edits need a re-parse, not a save.
   const [snapshot, setSnapshot] = useState<string | null>(null);
+  // Raw text for the comma/line-separated list fields while editing. The
+  // draft arrays are re-derived (trimmed, empties dropped) on each
+  // keystroke, so binding the textareas straight to join(", ") ate the
+  // separator the user just typed ("React," snapped back to "React").
+  const [listText, setListText] = useState<
+    Partial<Record<"skills" | "titles" | "keywords" | "achievements", string>>
+  >({});
 
   const {
     data: resume,
@@ -98,6 +105,7 @@ function ResumePage() {
       setDraft((resume.parsed_json as Parsed | null) ?? {});
       setSnapshot(JSON.stringify((resume.parsed_json as Parsed | null) ?? {}));
       setRawText(resume.raw_text ?? "");
+      setListText({});
     }
   }, [resume]);
 
@@ -125,6 +133,7 @@ function ResumePage() {
       setResumeId(row.id);
       setDraft((row.parsed_json as Parsed | null) ?? {});
       setSnapshot(JSON.stringify((row.parsed_json as Parsed | null) ?? {}));
+      setListText({});
       void queryClient.invalidateQueries({ queryKey: ["latest-resume"] });
       toast.success("Resume parsed — review the details below.");
     },
@@ -198,6 +207,10 @@ function ResumePage() {
   }
 
   const listValue = (v?: string[]) => (v ?? []).join(", ");
+  const editList = (key: "skills" | "titles" | "keywords", text: string) => {
+    setListText((t) => ({ ...t, [key]: text }));
+    update(key, toList(text));
+  };
   const toList = (v: string) =>
     v
       .split(",")
@@ -444,8 +457,8 @@ function ResumePage() {
 
           <Field label="Skills (comma separated)">
             <Textarea
-              value={listValue(draft.skills)}
-              onChange={(e) => update("skills", toList(e.target.value))}
+              value={listText.skills ?? listValue(draft.skills)}
+              onChange={(e) => editList("skills", e.target.value)}
               className="min-h-20"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -464,21 +477,22 @@ function ResumePage() {
 
           <Field label="Job titles held (comma separated)">
             <Textarea
-              value={listValue(draft.titles)}
-              onChange={(e) => update("titles", toList(e.target.value))}
+              value={listText.titles ?? listValue(draft.titles)}
+              onChange={(e) => editList("titles", e.target.value)}
               className="min-h-16"
             />
           </Field>
 
           <Field label="Key achievements (one per line)">
             <Textarea
-              value={(draft.achievements ?? []).join("\n")}
-              onChange={(e) =>
+              value={listText.achievements ?? (draft.achievements ?? []).join("\n")}
+              onChange={(e) => {
+                setListText((t) => ({ ...t, achievements: e.target.value }));
                 update(
                   "achievements",
                   e.target.value.split("\n").filter((l) => l.trim()),
-                )
-              }
+                );
+              }}
               className="min-h-28"
             />
           </Field>
@@ -553,8 +567,8 @@ function ResumePage() {
 
           <Field label="Keywords (comma separated)">
             <Textarea
-              value={listValue(draft.keywords)}
-              onChange={(e) => update("keywords", toList(e.target.value))}
+              value={listText.keywords ?? listValue(draft.keywords)}
+              onChange={(e) => editList("keywords", e.target.value)}
               className="min-h-16"
             />
           </Field>
