@@ -251,7 +251,7 @@ function ApplicationsPage() {
       await qc.cancelQueries({ queryKey: ["applications"] });
       await qc.cancelQueries({ queryKey: ["application-stats"] });
       const prevApps = qc.getQueryData(["applications"]);
-      const prevStats = qc.getQueryData(["application-stats"]);
+      const prevStats = qc.getQueryData(["application-stats", today]);
       const prevApp = Array.isArray(prevApps)
         ? (prevApps as { id: string; status: string }[]).find((a) => a.id === input.id)
         : undefined;
@@ -261,7 +261,7 @@ function ApplicationsPage() {
           : old,
       );
       if (prevApp && prevApp.status !== input.status) {
-        qc.setQueryData(["application-stats"], (old: unknown) => {
+        qc.setQueryData(["application-stats", today], (old: unknown) => {
           if (!old || typeof old !== "object") return old;
           const o = old as { applications: Record<string, number> };
           const applications = { ...o.applications };
@@ -276,7 +276,7 @@ function ApplicationsPage() {
     },
     onError: (e: Error, _v, ctx) => {
       if (ctx?.prevApps) qc.setQueryData(["applications"], ctx.prevApps);
-      if (ctx?.prevStats) qc.setQueryData(["application-stats"], ctx.prevStats);
+      if (ctx?.prevStats) qc.setQueryData(["application-stats", today], ctx.prevStats);
       toast.error(e.message || "Couldn't update the status — try again.");
     },
     onSuccess: invalidateAll,
