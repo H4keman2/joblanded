@@ -120,15 +120,27 @@ export const exportAccountData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const [profile, resumes, jobs, matches, tailoredDocuments, applications] = await Promise.all([
-      supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
-      supabase.from("resumes").select("*").eq("user_id", userId),
-      supabase.from("jobs").select("*").eq("user_id", userId),
-      supabase.from("matches").select("*").eq("user_id", userId),
-      supabase.from("tailored_documents").select("*").eq("user_id", userId),
-      supabase.from("applications").select("*").eq("user_id", userId),
-    ]);
-    for (const result of [profile, resumes, jobs, matches, tailoredDocuments, applications]) {
+    const [profile, resumes, jobs, matches, tailoredDocuments, applications, applicationEvents] =
+      await Promise.all([
+        supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
+        supabase.from("resumes").select("*").eq("user_id", userId),
+        supabase.from("jobs").select("*").eq("user_id", userId),
+        supabase.from("matches").select("*").eq("user_id", userId),
+        supabase.from("tailored_documents").select("*").eq("user_id", userId),
+        supabase.from("applications").select("*").eq("user_id", userId),
+        // Logged email events are user data too — without them the export
+        // silently drops the inbox history behind each application.
+        supabase.from("application_events").select("*").eq("user_id", userId),
+      ]);
+    for (const result of [
+      profile,
+      resumes,
+      jobs,
+      matches,
+      tailoredDocuments,
+      applications,
+      applicationEvents,
+    ]) {
       if (result.error) throw new Error(result.error.message);
     }
     return {
@@ -139,6 +151,7 @@ export const exportAccountData = createServerFn({ method: "GET" })
       matches: matches.data ?? [],
       tailored_documents: tailoredDocuments.data ?? [],
       applications: applications.data ?? [],
+      application_events: applicationEvents.data ?? [],
     };
   });
 
