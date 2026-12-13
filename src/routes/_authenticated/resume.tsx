@@ -55,6 +55,59 @@ type Parsed = {
   summary?: string;
 };
 
+// parsed_json is raw model output stored verbatim, so its shape can drift
+// (skills as a comma string, education as null entries, ...). The form
+// below calls .join/.map/.trim on these fields, so a malformed latest row
+// would crash the page on every visit with no way to re-parse out of it.
+// Coerce each known field to the shape the form expects; unknown fields
+// pass through untouched so a save doesn't drop them.
+function normalizeParsed(raw: unknown): Parsed {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const p = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : null);
+  const list = (v: unknown, separator: RegExp): string[] =>
+    Array.isArray(v)
+      ? v.filter((s): s is string => typeof s === "string")
+      : typeof v === "string"
+        ? v
+            .split(separator)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+  const years =
+    typeof p["years_experience"] === "number" && Number.isFinite(p["years_experience"])
+      ? p["years_experience"]
+      : typeof p["years_experience"] === "string" && p["years_experience"].trim()
+        ? Number(p["years_experience"])
+        : null;
+  const { summary: rawSummary, ...rest } = p;
+  return {
+    ...rest,
+    full_name: str(p["full_name"]),
+    email: str(p["email"]),
+    phone: str(p["phone"]),
+    location: str(p["location"]),
+    skills: list(p["skills"], /,/),
+    titles: list(p["titles"], /,/),
+    years_experience: years !== null && Number.isFinite(years) ? years : null,
+    education: Array.isArray(p["education"])
+      ? p["education"]
+          .filter((ed): ed is Record<string, unknown> => !!ed && typeof ed === "object")
+          .map((ed) => ({
+            ...(typeof ed["school"] === "string" ? { school: ed["school"] } : {}),
+            ...(typeof ed["degree"] === "string" ? { degree: ed["degree"] } : {}),
+            year:
+              typeof ed["year"] === "string" || typeof ed["year"] === "number"
+                ? String(ed["year"])
+                : null,
+          }))
+      : [],
+    achievements: list(p["achievements"], /\n/),
+    keywords: list(p["keywords"], /,/),
+    ...(typeof rawSummary === "string" ? { summary: rawSummary } : {}),
+  };
+}
+
 function ResumePage() {
   const queryClient = useQueryClient();
   const fetchResume = useServerFn(getLatestResume);
@@ -102,8 +155,9 @@ function ResumePage() {
     if (resume && resume.id !== loadedId.current) {
       loadedId.current = resume.id;
       setResumeId(resume.id);
-      setDraft((resume.parsed_json as Parsed | null) ?? {});
-      setSnapshot(JSON.stringify((resume.parsed_json as Parsed | null) ?? {}));
+      const parsed = normalizeParsed(resume.parsed_json);
+      setDraft(parsed);
+      setSnapshot(JSON.stringify(parsed));
       setRawText(resume.raw_text ?? "");
       setListText({});
     }
@@ -131,8 +185,9 @@ function ResumePage() {
       // any profile edit made between parse success and the refetch.
       loadedId.current = row.id;
       setResumeId(row.id);
-      setDraft((row.parsed_json as Parsed | null) ?? {});
-      setSnapshot(JSON.stringify((row.parsed_json as Parsed | null) ?? {}));
+      const parsed = normalizeParsed(row.parsed_json);
+      setDraft(parsed);
+      setSnapshot(JSON.stringify(parsed));
       setListText({});
       void queryClient.invalidateQueries({ queryKey: ["latest-resume"] });
       toast.success("Resume parsed — review the details below.");
