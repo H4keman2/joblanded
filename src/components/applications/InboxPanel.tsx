@@ -76,6 +76,10 @@ export function InboxPanel({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [result, setResult] = useState<ParseResult | null>(null);
+  // The exact subject/body the current proposal was read from. Editing the
+  // email after a parse must not let the old proposal log against the new
+  // text (event type/summary/status move from email A, subject from B).
+  const [parsedFor, setParsedFor] = useState<{ subject: string; body: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
 
   const events = useQuery({
@@ -89,11 +93,12 @@ export function InboxPanel({
   // still had. The record buttons are disabled while parsing (below), so the
   // stale proposal can't be logged against the new email.
   const parseMutation = useMutation({
-    mutationFn: () =>
-      runParse({ data: { subject: subject.trim(), body: body.trim(), licenseKey: pro.key ?? "" } }),
-    onSuccess: (data) => {
+    mutationFn: (input: { subject: string; body: string }) =>
+      runParse({ data: { ...input, licenseKey: pro.key ?? "" } }),
+    onSuccess: (data, input) => {
       const parsed = data as unknown as ParseResult;
       setResult(parsed);
+      setParsedFor(input);
       setSelectedId(parsed.matchedApplicationId ?? "");
     },
     onError: (e: Error) => toastProError(e),
@@ -115,6 +120,7 @@ export function InboxPanel({
     onSuccess: (_data, applyStatus) => {
       toast.success(applyStatus ? "Logged — and the status is updated." : "Logged to the tracker.");
       setResult(null);
+      setParsedFor(null);
       setSubject("");
       setBody("");
       void qc.invalidateQueries({ queryKey: ["applications"] });
@@ -149,6 +155,10 @@ export function InboxPanel({
   }
 
   const selectedApp = applications.find((a) => a.id === selectedId) ?? null;
+  const proposalStale =
+    result !== null &&
+    parsedFor !== null &&
+    (subject.trim() !== parsedFor.subject || body.trim() !== parsedFor.body);
   const canMove =
     result !== null &&
     selectedApp !== null &&
@@ -204,7 +214,7 @@ export function InboxPanel({
           )}
         </div>
         <Button
-          onClick={() => parseMutation.mutate()}
+          onClick={() => parseMutation.mutate({ subject: subject.trim(), body: body.trim() })}
           disabled={body.trim().length < 20 || parseMutation.isPending}
         >
           {parseMutation.isPending ? (
@@ -252,11 +262,17 @@ export function InboxPanel({
               </p>
             )}
           </div>
+          {proposalStale && (
+            <p role="status" className="text-xs text-muted-foreground">
+              The email changed since it was read — read it again before logging, so the update
+              matches the text above.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {canMove && (
               <Button
                 onClick={() => recordMutation.mutate(true)}
-                disabled={recordMutation.isPending || parseMutation.isPending}
+                disabled={recordMutation.isPending || parseMutation.isPending || proposalStale}
               >
                 Log it &amp; move to {STATUS_LABELS[result.suggestedStatus!]}
               </Button>
@@ -264,13 +280,18 @@ export function InboxPanel({
             <Button
               variant={canMove ? "outline" : "default"}
               onClick={() => recordMutation.mutate(false)}
-              disabled={recordMutation.isPending || parseMutation.isPending || !selectedId}
+              disabled={
+                recordMutation.isPending || parseMutation.isPending || !selectedId || proposalStale
+              }
             >
               Just log it
             </Button>
             <Button
               variant="ghost"
-              onClick={() => setResult(null)}
+              onClick={() => {
+                setResult(null);
+                setParsedFor(null);
+              }}
               disabled={recordMutation.isPending || parseMutation.isPending}
             >
               Discard
