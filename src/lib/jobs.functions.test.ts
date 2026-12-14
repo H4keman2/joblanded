@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addJobInput,
   containsToken,
   scoreAgainstResume,
   titleWordsFrom,
@@ -117,5 +118,26 @@ describe("preTailorFit", () => {
   it("returns null when the resume has no parsed skills or titles", () => {
     expect(preTailorFit(job, {})).toBeNull();
     expect(preTailorFit(job, null)).toBeNull();
+  });
+});
+
+describe("addJobInput sourceUrl", () => {
+  const description = "x".repeat(90);
+
+  it("accepts http/https posting links and an empty link", () => {
+    expect(
+      addJobInput.safeParse({ description, sourceUrl: "https://example.com/jobs/1" }).success,
+    ).toBe(true);
+    expect(addJobInput.safeParse({ description, sourceUrl: "" }).success).toBe(true);
+  });
+
+  it("rejects non-http schemes that would render as hrefs", () => {
+    expect(addJobInput.safeParse({ description, sourceUrl: "javascript:alert(1)" }).success).toBe(
+      false,
+    );
+    expect(
+      addJobInput.safeParse({ description, sourceUrl: "data:text/html;base64,PHNjcmlwdD4=" })
+        .success,
+    ).toBe(false);
   });
 });

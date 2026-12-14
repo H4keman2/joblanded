@@ -116,10 +116,24 @@ async function fetchJobDescriptionFromUrl(url: string): Promise<string> {
   return text.slice(0, 30000);
 }
 
+// Posting links render as hrefs (job detail, feed, tracker), so the scheme
+// is checked server-side like applicationUrl: z.string().url() alone
+// accepts javascript:/data: URLs, which would persist and render as
+// clickable script. Every client already pre-checks http/https; this is
+// the last line of defense for direct calls.
+const postingUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .url()
+  .refine((u) => /^https?:\/\//i.test(u), "Link must start with http(s)://")
+  .optional()
+  .or(z.literal(""));
+
 export const addJobInput = z
   .object({
     description: z.string().default(""),
-    sourceUrl: z.string().url().optional().or(z.literal("")),
+    sourceUrl: postingUrl,
   })
   .refine((v) => v.description.trim().length >= 80 || !!v.sourceUrl, {
     message: "Paste the full job description (at least a paragraph), or provide a posting URL.",
@@ -271,7 +285,7 @@ export const updateJob = createServerFn({ method: "POST" })
           .nonnegative()
           .nullable()
           .optional(),
-        source_url: z.string().url().optional().or(z.literal("")),
+        source_url: postingUrl,
       })
       .refine((v) => v.pay_min == null || v.pay_max == null || v.pay_min <= v.pay_max, {
         message: "The pay range is flipped — ‘Pay from’ should be lower than ‘Pay to’.",
@@ -288,7 +302,9 @@ export const updateJob = createServerFn({ method: "POST" })
         location: emptyToNull(data.location),
         pay_min: data.pay_min ?? null,
         pay_max: data.pay_max ?? null,
-        source_url: emptyToNull(data.source_url),
+        // Not emptyToNull: that slices to 200 chars, silently truncating
+        // long posting URLs into broken links on every edit-save.
+        source_url: data.source_url?.trim() ? data.source_url.trim().slice(0, 2000) : null,
       })
       .eq("id", data.id)
       .eq("user_id", context.userId);
