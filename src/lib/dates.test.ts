@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, todayStr } from "./dates";
+import { formatDate, isRealDate, todayStr } from "./dates";
 
 describe("todayStr", () => {
   it("returns today's local calendar date in YYYY-MM-DD form", () => {
@@ -34,5 +34,26 @@ describe("formatDate", () => {
     const label = formatDate(`${otherYear}-01-15`);
     expect(label).toContain(String(otherYear));
     expect(label).toContain("Jan");
+  });
+});
+
+describe("isRealDate", () => {
+  it("accepts real dates, including leap day", () => {
+    expect(isRealDate("2026-12-15")).toBe(true);
+    expect(isRealDate("2028-02-29")).toBe(true);
+  });
+
+  it("rejects impossible calendar dates a shape regex would pass", () => {
+    expect(isRealDate("2026-02-30")).toBe(false);
+    expect(isRealDate("2026-02-29")).toBe(false);
+    expect(isRealDate("2026-13-01")).toBe(false);
+    expect(isRealDate("2026-00-10")).toBe(false);
+    expect(isRealDate("2026-04-31")).toBe(false);
+  });
+
+  it("rejects malformed strings", () => {
+    expect(isRealDate("12/15/2026")).toBe(false);
+    expect(isRealDate("2026-2-5")).toBe(false);
+    expect(isRealDate("")).toBe(false);
   });
 });

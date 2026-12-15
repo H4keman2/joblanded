@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { addJobInput, createJobForUser } from "@/lib/jobs.functions";
+import { isRealDate } from "@/lib/dates";
 
 export const APPLICATION_STATUSES = [
   "saved",
@@ -117,6 +118,7 @@ const updateStatusInput = z.object({
   appliedDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isRealDate, "Not a real calendar date")
     .optional(),
 });
 
@@ -171,6 +173,7 @@ const jobStatusInput = z.object({
   appliedDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isRealDate, "Not a real calendar date")
     .optional(),
 });
 
@@ -233,6 +236,7 @@ const followUpInput = z.object({
   follow_up_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isRealDate, "Not a real calendar date")
     .nullable()
     .optional(),
   follow_up_sent: z.boolean().optional(),

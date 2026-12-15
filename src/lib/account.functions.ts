@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { isRealDate } from "@/lib/dates";
 
 export const getProfile = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -192,6 +193,7 @@ export const getApplicationStats = createServerFn({ method: "GET" })
         today: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .refine(isRealDate, "Not a real calendar date")
           .optional(),
       })
       .optional()

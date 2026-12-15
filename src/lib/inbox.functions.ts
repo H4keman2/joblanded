@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { callAI } from "@/lib/ai";
 import { addBusinessDays } from "@/lib/applications.functions";
+import { isRealDate } from "@/lib/dates";
 import {
   APPLICATION_EVENT_TYPES,
   bestMatch,
@@ -64,7 +65,7 @@ export const parseApplicationEmail = createServerFn({ method: "POST" })
       roleTitle: typeof raw["roleTitle"] === "string" && raw["roleTitle"] ? raw["roleTitle"] : null,
       eventType,
       eventDate:
-        typeof raw["eventDate"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw["eventDate"])
+        typeof raw["eventDate"] === "string" && isRealDate(raw["eventDate"])
           ? raw["eventDate"]
           : null,
       summary: typeof raw["summary"] === "string" ? raw["summary"].slice(0, 300) : "",
@@ -99,6 +100,7 @@ const recordInput = z.object({
   eventDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isRealDate, "Not a real calendar date")
     .nullable()
     .optional(),
   // Client-supplied local calendar date (YYYY-MM-DD); falls back to the
@@ -106,6 +108,7 @@ const recordInput = z.object({
   today: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isRealDate, "Not a real calendar date")
     .optional(),
   subject: z.string().trim().max(500).default(""),
   summary: z.string().trim().max(1000).default(""),
