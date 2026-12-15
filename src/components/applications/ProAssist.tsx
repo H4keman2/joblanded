@@ -239,8 +239,11 @@ export function ProAssist() {
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
+                {/* Disabled mid-run: switching clears the result, then the
+                    in-flight run would land its prep under the new posting. */}
                 <Select
                   value={prepJobId}
+                  disabled={prepMutation.isPending}
                   onValueChange={(id) => {
                     setPrepJobId(id);
                     setPrep(null);
@@ -382,6 +385,7 @@ export function ProAssist() {
                   <Label htmlFor="offer-job">Posting</Label>
                   <Select
                     value={offerJobId}
+                    disabled={offerMutation.isPending}
                     onValueChange={(id) => {
                       setOfferJobId(id);
                       setOffer(null);
