@@ -755,12 +755,18 @@ function ApplicationsPage() {
                           value={draftNotes}
                           onChange={(e) => setDraftNotes(e.target.value)}
                           placeholder="Interview time, recruiter name, next steps…"
+                          maxLength={2000}
                           rows={3}
                           className="text-xs"
                           disabled={
                             followUpMutation.isPending && followUpMutation.variables?.id === app.id
                           }
                         />
+                        {draftNotes.length >= 1800 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            {draftNotes.length.toLocaleString()} / 2,000 characters
+                          </p>
+                        )}
                         <div className="flex items-center gap-2">
                           <Button
                             size="sm"
