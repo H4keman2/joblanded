@@ -159,7 +159,9 @@ export const exportAccountData = createServerFn({ method: "GET" })
 // Permanently deletes everything the account owns, then the Supabase Auth
 // user itself. Jobs and resumes are deleted first — matches, tailored
 // documents and applications all carry ON DELETE CASCADE foreign keys back
-// to jobs/resumes, so removing those two tables clears the rest. Deleting
+// to jobs/resumes. Application events and rate-limit events have no such
+// cascade (unmatched inbox events have a null application_id; rate-limit
+// rows have no FK at all), so they are deleted explicitly. Deleting
 // the auth user needs the service-role admin client (a normal user token
 // can't remove its own auth.users row), imported dynamically per this
 // project's convention for *.functions.ts files, which ship to the client
@@ -174,6 +176,18 @@ export const deleteAccount = createServerFn({ method: "POST" })
 
     const { error: resumesError } = await supabase.from("resumes").delete().eq("user_id", userId);
     if (resumesError) throw new Error(resumesError.message);
+
+    const { error: eventsError } = await supabase
+      .from("application_events")
+      .delete()
+      .eq("user_id", userId);
+    if (eventsError) throw new Error(eventsError.message);
+
+    const { error: rateLimitError } = await supabase
+      .from("rate_limit_events")
+      .delete()
+      .eq("user_id", userId);
+    if (rateLimitError) throw new Error(rateLimitError.message);
 
     const { error: profileError } = await supabase.from("profiles").delete().eq("user_id", userId);
     if (profileError) throw new Error(profileError.message);
