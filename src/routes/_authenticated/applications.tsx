@@ -251,7 +251,6 @@ function ApplicationsPage() {
       await qc.cancelQueries({ queryKey: ["applications"] });
       await qc.cancelQueries({ queryKey: ["application-stats"] });
       const prevApps = qc.getQueryData(["applications"]);
-      const prevStats = qc.getQueryData(["application-stats", today]);
       const prevApp = Array.isArray(prevApps)
         ? (prevApps as { id: string; status: string }[]).find((a) => a.id === input.id)
         : undefined;
@@ -272,11 +271,33 @@ function ApplicationsPage() {
           return { ...o, applications };
         });
       }
-      return { prevApps, prevStats };
+      return { prevStatus: prevApp?.status };
     },
-    onError: (e: Error, _v, ctx) => {
-      if (ctx?.prevApps) qc.setQueryData(["applications"], ctx.prevApps);
-      if (ctx?.prevStats) qc.setQueryData(["application-stats", today], ctx.prevStats);
+    onError: (e: Error, input, ctx) => {
+      // Targeted rollback: restoring whole-cache snapshots would also revert
+      // another row's status change that succeeded while this one was in
+      // flight. Undo only this row (if it still shows the optimistic status)
+      // and the inverse funnel delta.
+      const prevStatus = ctx?.prevStatus;
+      if (prevStatus && prevStatus !== input.status) {
+        qc.setQueryData(["applications"], (old: unknown) =>
+          Array.isArray(old)
+            ? old.map((a: { id: string; status: string }) =>
+                a.id === input.id && a.status === input.status ? { ...a, status: prevStatus } : a,
+              )
+            : old,
+        );
+        qc.setQueryData(["application-stats", today], (old: unknown) => {
+          if (!old || typeof old !== "object") return old;
+          const o = old as { applications: Record<string, number> };
+          const applications = { ...o.applications };
+          const from = applications[input.status];
+          const to = applications[prevStatus];
+          if (typeof from === "number") applications[input.status] = from - 1;
+          if (typeof to === "number") applications[prevStatus] = to + 1;
+          return { ...o, applications };
+        });
+      }
       toast.error(e.message || "Couldn't update the status — try again.");
     },
     onSuccess: invalidateAll,
