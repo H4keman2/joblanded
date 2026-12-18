@@ -60,6 +60,11 @@ function assertSafeUrl(url: URL): void {
   }
 }
 
+// Fetch aborts reject with a DOMException, which is not always an Error.
+function isAbortError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "name" in err && err.name === "AbortError";
+}
+
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_REDIRECTS = 5;
 const MAX_RESPONSE_BYTES = 2_000_000; // generous for a job-posting page
@@ -97,32 +102,45 @@ export async function fetchPublicUrl(
     try {
       res = await fetch(current.toString(), requestInit);
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
+      clearTimeout(timer);
+      if (isAbortError(err)) {
         throw new Error("That page took too long to respond.");
       }
       throw new Error("Could not reach that URL.");
-    } finally {
-      clearTimeout(timer);
     }
 
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
     if (isRedirect && location) {
+      clearTimeout(timer);
       if (redirects >= MAX_REDIRECTS) throw new Error("Too many redirects.");
       current = new URL(location, current);
       assertSafeUrl(current);
       continue;
     }
 
-    return wrapResponse(res);
+    // The timer stays armed through the body read: clearing it once headers
+    // arrive would let a slow-drip body tie up the caller indefinitely.
+    return wrapResponse(res, timer);
   }
 }
 
-function wrapResponse(res: Response): SafeFetchResult {
+function wrapResponse(res: Response, timer: ReturnType<typeof setTimeout>): SafeFetchResult {
   return {
     status: res.status,
     ok: res.ok,
-    text: () => readCapped(res),
+    text: async () => {
+      try {
+        return await readCapped(res);
+      } catch (err) {
+        if (isAbortError(err)) {
+          throw new Error("That page took too long to respond.");
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
   };
 }
 
