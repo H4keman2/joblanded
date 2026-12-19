@@ -314,6 +314,7 @@ function JobsPage() {
                 type="url"
                 inputMode="url"
                 autoComplete="url"
+                maxLength={2000}
                 value={sourceUrl}
                 onChange={(e) => setSourceUrl(e.target.value)}
                 placeholder="https://…"

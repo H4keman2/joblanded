@@ -134,6 +134,7 @@ function QuickSavePage() {
             type="url"
             inputMode="url"
             autoComplete="url"
+            maxLength={2000}
             autoFocus
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
