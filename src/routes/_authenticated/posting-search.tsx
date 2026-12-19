@@ -63,7 +63,7 @@ function PostingSearchPage() {
       <div className="panel p-5 sm:p-8">
         <h1 className="text-2xl font-semibold">Posting search</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Paste several postings at once, separated by a line with three dashes (
+          Paste up to 8 postings at once, separated by a line with three dashes (
           <code className="rounded bg-secondary px-1">---</code>). You'll get a grid showing which
           role each part of your resume — summary, skills, experience, achievements, education —
           speaks to best.
@@ -175,6 +175,8 @@ function PostingSearchPage() {
               {result.postings.length} posting{result.postings.length === 1 ? "" : "s"} compared
               against {result.sections.length} resume sections. The strongest role for each section
               is outlined.
+              {result.dropped > 0 &&
+                ` ${result.dropped} more posting${result.dropped === 1 ? " was" : "s were"} past the 8-posting limit and not compared — run them in a second batch.`}
             </p>
 
             <table className="mt-6 w-full min-w-[640px] border-separate border-spacing-1 text-sm">

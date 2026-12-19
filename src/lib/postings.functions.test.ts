@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPostings } from "./postings.functions";
+import { splitPostings, splitPostingsDetailed } from "./postings.functions";
 
 const LONG_ENOUGH = "x".repeat(60);
 
@@ -38,5 +38,14 @@ describe("splitPostings", () => {
 
   it("returns nothing for input with no postings of usable length", () => {
     expect(splitPostings("too short\n\n\nalso short")).toEqual([]);
+  });
+  it("reports how many postings fell past the cap", () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Posting ${i}. ${LONG_ENOUGH}`).join(
+      "\n---\n",
+    );
+    const { postings, dropped } = splitPostingsDetailed(many);
+    expect(postings).toHaveLength(8);
+    expect(dropped).toBe(4);
+    expect(splitPostingsDetailed(`Only one. ${LONG_ENOUGH}`).dropped).toBe(0);
   });
 });

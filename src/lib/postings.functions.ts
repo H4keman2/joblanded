@@ -32,16 +32,27 @@ function strings(v: unknown): string[] {
 // Postings are pasted one after another; a line of three or more dashes is the
 // documented separator, with a blank-line fallback for very short pastes.
 export function splitPostings(text: string): string[] {
+  return splitPostingsDetailed(text).postings;
+}
+
+// Also reports how many usable postings fell past the cap, so the UI can
+// say so instead of silently comparing only the first MAX_POSTINGS.
+export function splitPostingsDetailed(text: string): { postings: string[]; dropped: number } {
   const parts = text
     .split(/^\s*-{3,}\s*$/m)
     .map((p) => p.trim())
     .filter((p) => p.length >= 60);
-  if (parts.length > 1) return parts.slice(0, MAX_POSTINGS);
-  return text
-    .split(/\n\s*\n\s*\n+/)
-    .map((p) => p.trim())
-    .filter((p) => p.length >= 60)
-    .slice(0, MAX_POSTINGS);
+  const all =
+    parts.length > 1
+      ? parts
+      : text
+          .split(/\n\s*\n\s*\n+/)
+          .map((p) => p.trim())
+          .filter((p) => p.length >= 60);
+  return {
+    postings: all.slice(0, MAX_POSTINGS),
+    dropped: Math.max(0, all.length - MAX_POSTINGS),
+  };
 }
 
 function buildSections(parsed: Record<string, unknown>, rawText: string) {
@@ -76,7 +87,7 @@ export const matchPostings = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { requireValidLicense } = await import("@/lib/license.server");
     await requireValidLicense(data.licenseKey);
-    const postings = splitPostings(data.text);
+    const { postings, dropped } = splitPostingsDetailed(data.text);
     if (!postings.length) throw new Error("Could not read any postings from that text.");
 
     const { data: resume, error } = await context.supabase
@@ -162,5 +173,6 @@ ${postings.map((p, i) => `### POSTING ${i}\n${p.slice(0, 6000)}`).join("\n\n")}`
       sections: sections.map((s) => s.name),
       postings: results,
       count: postings.length,
+      dropped,
     };
   });
