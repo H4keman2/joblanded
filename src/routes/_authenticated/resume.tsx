@@ -11,6 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Upload, Sparkles, Loader2, X } from "lucide-react";
 
@@ -195,6 +205,14 @@ function ResumePage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  // Re-parsing replaces the profile form wholesale, so unsaved edits need
+  // an explicit go-ahead first instead of vanishing on parse success.
+  const [pendingParse, setPendingParse] = useState<string | null>(null);
+  function requestParse(text: string) {
+    if (isDirty) setPendingParse(text);
+    else parseMutation.mutate(text);
+  }
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       const parsed = (draft ?? {}) as Record<string, unknown>;
@@ -245,7 +263,7 @@ function ResumePage() {
       if (text.trim().length < 30) throw new Error("Couldn't read enough text from that file.");
       setRawText(text);
       if (isPdf) {
-        parseMutation.mutate(text);
+        requestParse(text);
       } else {
         toast.success("Text extracted — now parse it.");
       }
@@ -274,6 +292,34 @@ function ResumePage() {
 
   return (
     <div className="space-y-8">
+      <AlertDialog
+        open={pendingParse !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingParse(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace your unsaved profile edits?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have profile changes that haven't been saved. Parsing again rebuilds the profile
+              from the resume text and discards those edits. Save changes first if you want to keep
+              them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingParse !== null) parseMutation.mutate(pendingParse);
+                setPendingParse(null);
+              }}
+            >
+              Parse and discard edits
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div>
         <h1 className="text-3xl font-semibold">Your resume</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -337,7 +383,7 @@ function ResumePage() {
               </p>
               <Hint tip="Reads your resume text and builds the structured profile used for matching.">
                 <Button
-                  onClick={() => parseMutation.mutate(rawText)}
+                  onClick={() => requestParse(rawText)}
                   disabled={parseMutation.isPending || rawText.trim().length < 30}
                 >
                   {parseMutation.isPending ? (
@@ -368,7 +414,7 @@ function ResumePage() {
 
             <Hint tip="Reads your resume text and builds the structured profile used for matching.">
               <Button
-                onClick={() => parseMutation.mutate(rawText)}
+                onClick={() => requestParse(rawText)}
                 disabled={parseMutation.isPending || rawText.trim().length < 30}
               >
                 {parseMutation.isPending ? (
