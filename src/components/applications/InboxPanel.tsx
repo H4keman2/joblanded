@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -104,25 +104,50 @@ export function InboxPanel({
     onError: (e: Error) => toastProError(e),
   });
 
+  // Latest field values for the record mutation's onSuccess, which lands
+  // after the user may already have started the next email.
+  const subjectRef = useRef(subject);
+  subjectRef.current = subject;
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+  const resultRef = useRef(result);
+  resultRef.current = result;
+
+  // Snapshot everything at tap time: the inputs stay editable while the
+  // record is in flight, so reading live state (or clearing it blindly on
+  // success) could log one email's proposal under another's subject, or
+  // wipe the next email the user already pasted and read.
   const recordMutation = useMutation({
-    mutationFn: (applyStatus: boolean) =>
+    mutationFn: (input: {
+      applyStatus: boolean;
+      subject: string;
+      body: string;
+      result: ParseResult;
+      selectedId: string;
+    }) =>
       runRecord({
         data: {
-          applicationId: selectedId || null,
-          eventType: result!.parsed.eventType,
-          eventDate: result!.parsed.eventDate,
+          applicationId: input.selectedId || null,
+          eventType: input.result.parsed.eventType,
+          eventDate: input.result.parsed.eventDate,
           today: todayStr(),
-          subject: subject.trim(),
-          summary: result!.parsed.summary,
-          applyStatus,
+          subject: input.subject.trim(),
+          summary: input.result.parsed.summary,
+          applyStatus: input.applyStatus,
         },
       }),
-    onSuccess: (_data, applyStatus) => {
-      toast.success(applyStatus ? "Logged — and the status is updated." : "Logged to the tracker.");
-      setResult(null);
-      setParsedFor(null);
-      setSubject("");
-      setBody("");
+    onSuccess: (_data, input) => {
+      toast.success(
+        input.applyStatus ? "Logged — and the status is updated." : "Logged to the tracker.",
+      );
+      // Only clear what is still exactly what was logged; anything the
+      // user typed or read in the meantime is theirs to keep.
+      if (resultRef.current === input.result) {
+        setResult(null);
+        setParsedFor(null);
+      }
+      if (subjectRef.current === input.subject) setSubject("");
+      if (bodyRef.current === input.body) setBody("");
       void qc.invalidateQueries({ queryKey: ["applications"] });
       void qc.invalidateQueries({ queryKey: ["application-events"] });
       void qc.invalidateQueries({ queryKey: ["application-stats"] });
@@ -271,7 +296,9 @@ export function InboxPanel({
           <div className="flex flex-wrap gap-2">
             {canMove && (
               <Button
-                onClick={() => recordMutation.mutate(true)}
+                onClick={() =>
+                  recordMutation.mutate({ applyStatus: true, subject, body, result, selectedId })
+                }
                 disabled={recordMutation.isPending || parseMutation.isPending || proposalStale}
               >
                 Log it &amp; move to {STATUS_LABELS[result.suggestedStatus!]}
@@ -279,7 +306,9 @@ export function InboxPanel({
             )}
             <Button
               variant={canMove ? "outline" : "default"}
-              onClick={() => recordMutation.mutate(false)}
+              onClick={() =>
+                recordMutation.mutate({ applyStatus: false, subject, body, result, selectedId })
+              }
               disabled={
                 recordMutation.isPending || parseMutation.isPending || !selectedId || proposalStale
               }
