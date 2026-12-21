@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { splitPostings, splitPostingsDetailed } from "./postings.functions";
+import {
+  normalizePostingIndexes,
+  splitPostings,
+  splitPostingsDetailed,
+} from "./postings.functions";
 
 const LONG_ENOUGH = "x".repeat(60);
 
@@ -47,5 +51,21 @@ describe("splitPostings", () => {
     expect(postings).toHaveLength(8);
     expect(dropped).toBe(4);
     expect(splitPostingsDetailed(`Only one. ${LONG_ENOUGH}`).dropped).toBe(0);
+  });
+});
+
+describe("normalizePostingIndexes", () => {
+  it("keeps valid unique indexes, including a shuffled order", () => {
+    expect(normalizePostingIndexes([2, 0, 1], 3)).toEqual([2, 0, 1]);
+  });
+
+  it("reassigns duplicates, out-of-range, fractional, and non-number indexes", () => {
+    expect(normalizePostingIndexes([0, 0, 99], 3)).toEqual([0, 1, 2]);
+    expect(normalizePostingIndexes([1.5, "0", null], 3)).toEqual([0, 1, 2]);
+    expect(normalizePostingIndexes([-1, 1], 2)).toEqual([0, 1]);
+  });
+
+  it("falls back to the smallest unused slot when the row position is taken", () => {
+    expect(normalizePostingIndexes([1, 1], 2)).toEqual([1, 0]);
   });
 });

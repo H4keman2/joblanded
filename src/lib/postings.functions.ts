@@ -55,6 +55,36 @@ export function splitPostingsDetailed(text: string): { postings: string[]; dropp
   };
 }
 
+// The model's "index" labels each result column and is the React key in
+// the comparison table, so it cannot be trusted as-is: a duplicate,
+// fractional, or out-of-range value collides keys and mislabels postings
+// ("Posting 99" for the second paste). Keep a valid unique index, and
+// reassign the rest to their row position when free, else the smallest
+// unused slot.
+export function normalizePostingIndexes(raw: unknown[], count: number): number[] {
+  const used = new Set<number>();
+  const result = raw.map((value) => {
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value < count &&
+      !used.has(value)
+    ) {
+      used.add(value);
+      return value;
+    }
+    return -1;
+  });
+  return result.map((value, i) => {
+    if (value >= 0) return value;
+    let next = i < count && !used.has(i) ? i : 0;
+    while (used.has(next)) next += 1;
+    used.add(next);
+    return next;
+  });
+}
+
 function buildSections(parsed: Record<string, unknown>, rawText: string) {
   const sections: { name: string; content: string }[] = [];
   const summary = typeof parsed["summary"] === "string" ? parsed["summary"] : "";
@@ -131,9 +161,16 @@ ${postings.map((p, i) => `### POSTING ${i}\n${p.slice(0, 6000)}`).join("\n\n")}`
       typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0;
 
     const rows = Array.isArray(parsed["postings"]) ? (parsed["postings"] as unknown[]) : [];
-    const results: PostingMatch[] = rows.slice(0, MAX_POSTINGS).map((row, i) => {
+    // Never more results than postings actually sent: extra model rows
+    // would render as phantom columns with no posting behind them.
+    const keptRows = rows.slice(0, postings.length);
+    const indexes = normalizePostingIndexes(
+      keptRows.map((row) => ((row ?? {}) as Record<string, unknown>)["index"]),
+      postings.length,
+    );
+    const results: PostingMatch[] = keptRows.map((row, i) => {
       const r = (row ?? {}) as Record<string, unknown>;
-      const idx = typeof r["index"] === "number" ? r["index"] : i;
+      const idx = indexes[i] ?? i;
       const secRows = Array.isArray(r["sections"]) ? (r["sections"] as unknown[]) : [];
       const byName = new Map<string, SectionMatch>();
       for (const s of secRows) {
