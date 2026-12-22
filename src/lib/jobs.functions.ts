@@ -294,7 +294,7 @@ export const updateJob = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { data: updated, error } = await context.supabase
       .from("jobs")
       .update({
         title: data.title.trim().slice(0, 200),
@@ -307,8 +307,14 @@ export const updateJob = createServerFn({ method: "POST" })
         source_url: data.source_url?.trim() ? data.source_url.trim().slice(0, 2000) : null,
       })
       .eq("id", data.id)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    // An update matching zero rows (deleted in another tab) is not an
+    // error to PostgREST — without this check the edit silently vanishes
+    // behind a success toast.
+    if (!updated) throw new Error("That posting no longer exists — it may have been deleted.");
     return { ok: true };
   });
 
@@ -318,12 +324,15 @@ export const setJobArchived = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), archived: z.boolean() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { data: updated, error } = await context.supabase
       .from("jobs")
       .update({ archived_at: data.archived ? new Date().toISOString() : null })
       .eq("id", data.id)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("That posting no longer exists — it may have been deleted.");
     return { ok: true };
   });
 
@@ -339,12 +348,15 @@ export const setFeedDecision = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { data: updated, error } = await context.supabase
       .from("jobs")
       .update({ feed_decision: data.decision })
       .eq("id", data.id)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("That posting no longer exists — it may have been deleted.");
     return { ok: true };
   });
 

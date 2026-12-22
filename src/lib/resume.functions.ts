@@ -77,11 +77,16 @@ export const saveParsedResume = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => saveInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { data: updated, error } = await context.supabase
       .from("resumes")
       .update({ parsed_json: data.parsed as never })
       .eq("id", data.id)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    // Zero matched rows (deleted in another tab) is not a PostgREST
+    // error — without this check the save silently vanishes.
+    if (!updated) throw new Error("That resume no longer exists — it may have been deleted.");
     return { ok: true };
   });
