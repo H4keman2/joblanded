@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { addJob, deleteJob, listJobs, rankRoles, setJobArchived } from "@/lib/jobs.functions";
@@ -207,15 +207,27 @@ function JobsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Latest form values, so a save landing late only clears the form if it
+  // still holds the posting that was submitted — not the next one the user
+  // started typing while the save was in flight.
+  const addFormRef = useRef({ description, sourceUrl });
+  addFormRef.current = { description, sourceUrl };
+
   const addMutation = useMutation({
     mutationFn: (input: { description: string; sourceUrl: string }) => create({ data: input }),
-    onSuccess: (job) => {
+    onSuccess: (job, input) => {
       toast.success(
         job.restored ? "Restored from archived" : job.alreadySaved ? "Already saved" : "Job saved",
       );
-      setDescription("");
-      setSourceUrl("");
-      setOpen(false);
+      const current = addFormRef.current;
+      if (current.description.trim() === input.description) setDescription("");
+      if (current.sourceUrl.trim() === input.sourceUrl) setSourceUrl("");
+      if (
+        current.description.trim() === input.description &&
+        current.sourceUrl.trim() === input.sourceUrl
+      ) {
+        setOpen(false);
+      }
       void qc.invalidateQueries({ queryKey: ["jobs"] });
     },
     onError: (e: Error) => toast.error(e.message),

@@ -230,13 +230,25 @@ function ApplicationsPage() {
     void qc.invalidateQueries({ queryKey: ["application-stats"] });
   };
 
+  // Latest form values, so a save landing late only clears the form if it
+  // still holds the posting that was submitted — not the next one the user
+  // started typing while the save was in flight.
+  const addFormRef = useRef({ description, sourceUrl });
+  addFormRef.current = { description, sourceUrl };
+
   const addMutation = useMutation({
     mutationFn: (input: { description: string; sourceUrl: string }) => create({ data: input }),
-    onSuccess: () => {
+    onSuccess: (_result, input) => {
       toast.success("Application added");
-      setDescription("");
-      setSourceUrl("");
-      setOpen(false);
+      const current = addFormRef.current;
+      if (current.description.trim() === input.description) setDescription("");
+      if (current.sourceUrl.trim() === input.sourceUrl) setSourceUrl("");
+      if (
+        current.description.trim() === input.description &&
+        current.sourceUrl.trim() === input.sourceUrl
+      ) {
+        setOpen(false);
+      }
       invalidateAll();
     },
     onError: (e: Error) => toast.error(e.message),
