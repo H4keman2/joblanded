@@ -458,7 +458,9 @@ function ResumePage() {
       )}
 
       {draft && resumeId && (
-        <section className="panel space-y-6 p-6">
+        // Disabled while a re-parse is in flight: parse success replaces the
+        // draft wholesale, so edits typed during the wait would vanish.
+        <fieldset disabled={parseMutation.isPending} className="panel min-w-0 space-y-6 p-6">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-xl font-semibold">Review your profile</h2>
             <div className="flex items-center gap-3">
@@ -679,7 +681,7 @@ function ResumePage() {
               {saveMutation.isPending ? "Saving…" : "Save changes"}
             </Button>
           </div>
-        </section>
+        </fieldset>
       )}
     </div>
   );
