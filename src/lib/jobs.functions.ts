@@ -155,14 +155,22 @@ export async function createJobForUser(
   const url = input.sourceUrl?.trim() || null;
   const jobColumns =
     "id, title, company, location, pay_min, pay_max, source_url, date_added, archived_at";
-  const { data: existing } = url
+  // maybeSingle() errors when duplicates already exist, and the unchecked
+  // error read as "not saved" — so each re-save created another duplicate
+  // (and burned another AI extraction). Take the oldest active match
+  // instead, and surface a real lookup failure rather than duplicating.
+  const { data: existingRows, error: existingError } = url
     ? await supabase
         .from("jobs")
         .select(jobColumns)
         .eq("user_id", userId)
         .eq("source_url", url)
-        .maybeSingle()
-    : { data: null };
+        .order("archived_at", { ascending: true, nullsFirst: true })
+        .order("date_added", { ascending: true })
+        .limit(1)
+    : { data: null, error: null };
+  if (existingError) throw new Error(existingError.message);
+  const existing = existingRows?.[0] ?? null;
 
   let job;
   let restored = false;
