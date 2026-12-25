@@ -172,11 +172,14 @@ function FeedPage() {
   const decideMutation = useMutation({
     mutationFn: (input: { id: string; decision: "liked" | "passed" | null }) =>
       decide({ data: input }),
-    onMutate: (input) => {
+    onMutate: async (input) => {
       // Advance the queue immediately: the card leaves the feed on click
       // instead of lingering until the refetch lands, during which a second
       // click could fire the same decision twice.
-      const prevJobs = qc.getQueryData(["jobs"]);
+      await qc.cancelQueries({ queryKey: ["jobs"] });
+      const prevJobs = qc.getQueryData(["jobs"]) as
+        { id: string; feed_decision?: "liked" | "passed" | null }[] | undefined;
+      const prevDecision = prevJobs?.find((j) => j.id === input.id)?.feed_decision ?? null;
       qc.setQueryData(["jobs"], (old: unknown) =>
         Array.isArray(old)
           ? old.map((j: { id: string }) =>
@@ -184,7 +187,7 @@ function FeedPage() {
             )
           : old,
       );
-      return { prevJobs };
+      return { prevDecision };
     },
     onSuccess: (_r, v) => {
       if (v.decision === "passed") {
@@ -201,8 +204,19 @@ function FeedPage() {
       }
       void qc.invalidateQueries({ queryKey: ["jobs"] });
     },
-    onError: (e: Error, _v, ctx) => {
-      if (ctx?.prevJobs) qc.setQueryData(["jobs"], ctx.prevJobs);
+    onError: (e: Error, v, ctx) => {
+      // Revert only this card, and only if it still holds the optimistic
+      // decision — restoring a whole-cache snapshot would undo decisions
+      // made on later cards while this one was in flight.
+      qc.setQueryData(["jobs"], (old: unknown) =>
+        Array.isArray(old)
+          ? old.map((j: { id: string; feed_decision?: "liked" | "passed" | null }) =>
+              j.id === v.id && j.feed_decision === v.decision
+                ? { ...j, feed_decision: ctx?.prevDecision ?? null }
+                : j,
+            )
+          : old,
+      );
       toast.error(e.message || "Couldn't save that decision — try again.");
     },
   });

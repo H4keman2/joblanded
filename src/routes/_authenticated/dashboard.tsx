@@ -208,16 +208,29 @@ function DashboardPage() {
     mutationFn: (id: string) => markFollowUpSent({ data: { id, follow_up_sent: true } }),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ["applications"] });
-      const prev = qc.getQueryData(["applications"]);
+      const prevRows = qc.getQueryData(["applications"]) as
+        { id: string; follow_up_sent?: boolean | null }[] | undefined;
+      const prevSent = prevRows?.find((a) => a.id === id)?.follow_up_sent ?? null;
       qc.setQueryData(["applications"], (old: unknown) =>
         Array.isArray(old)
           ? old.map((a: { id: string }) => (a.id === id ? { ...a, follow_up_sent: true } : a))
           : old,
       );
-      return { prev };
+      return { prevSent };
     },
-    onError: (e: Error, _id, ctx) => {
-      if (ctx?.prev) qc.setQueryData(["applications"], ctx.prev);
+    onError: (e: Error, id, ctx) => {
+      // Revert only this row, and only if it still holds the optimistic
+      // value — restoring a whole-cache snapshot would undo any other
+      // mark-sent that landed while this one was in flight.
+      qc.setQueryData(["applications"], (old: unknown) =>
+        Array.isArray(old)
+          ? old.map((a: { id: string; follow_up_sent?: boolean | null }) =>
+              a.id === id && a.follow_up_sent === true
+                ? { ...a, follow_up_sent: ctx?.prevSent ?? null }
+                : a,
+            )
+          : old,
+      );
       toast.error(e.message || "Couldn't mark it sent — try again.");
     },
     onSuccess: () => {
