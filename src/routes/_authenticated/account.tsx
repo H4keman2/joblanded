@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { usePro } from "@/lib/pro-store";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   deleteAccount,
@@ -97,6 +97,10 @@ function AccountPage() {
   });
 
   const [form, setForm] = useState({ full_name: "", phone: "", email_notifications: true });
+  // Latest form values, so onSave can tell edits made while a save was in
+  // flight apart from the values it submitted.
+  const formRef = useRef(form);
+  formRef.current = form;
   const [saving, setSaving] = useState(false);
   // JSON.stringify(form) as of the last load/save; used to detect unsaved
   // profile edits. Scoped to the Profile section only — email/password,
@@ -140,15 +144,22 @@ function AccountPage() {
     e.preventDefault();
     setSaving(true);
     try {
+      const submitted = form;
       const saved = {
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        email_notifications: form.email_notifications,
+        full_name: submitted.full_name.trim(),
+        phone: submitted.phone.trim(),
+        email_notifications: submitted.email_notifications,
       };
       await persistProfile({
         data: saved,
       });
-      setForm(saved);
+      // Only adopt the trimmed saved values if the form still holds what
+      // was submitted — edits typed while the save was in flight must not
+      // be wiped. The snapshot always advances to the saved state, so any
+      // such edits correctly read as unsaved.
+      if (JSON.stringify(formRef.current) === JSON.stringify(submitted)) {
+        setForm(saved);
+      }
       setSnapshot(JSON.stringify(saved));
       await queryClient.invalidateQueries({ queryKey: ["profile"] });
       toast.success("Profile updated");
