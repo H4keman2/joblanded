@@ -769,10 +769,17 @@ function JobPreferencesSection() {
   });
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Latest form values, so onSave can tell edits made while a save was in
+  // flight apart from the values it submitted (mirrors Profile above).
+  const formRef = useRef(form);
+  formRef.current = form;
+  // JSON.stringify(form) as of the last load/save; detects unsaved
+  // preference edits for the indicator + beforeunload guard below.
+  const [snapshot, setSnapshot] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile && !loaded) {
-      setForm({
+      const initial = {
         target_roles: profile.target_roles ?? "",
         pay_floor: profile.pay_floor != null ? String(profile.pay_floor) : "",
         preferred_location: profile.preferred_location ?? "",
@@ -780,10 +787,26 @@ function JobPreferencesSection() {
           ? profile.work_style
           : "any") as WorkStyleValue,
         willing_to_relocate: profile.willing_to_relocate ?? false,
-      });
+      };
+      setForm(initial);
+      setSnapshot(JSON.stringify(initial));
       setLoaded(true);
     }
   }, [profile, loaded]);
+
+  const isDirty = snapshot !== null && JSON.stringify(form) !== snapshot;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      // Both calls are needed: Chrome requires returnValue, Firefox
+      // requires preventDefault, to actually show the browser's warning.
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [isDirty]);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -808,15 +831,31 @@ function JobPreferencesSection() {
     }
     setSaving(true);
     try {
+      const submitted = form;
+      const saved = {
+        target_roles: submitted.target_roles.trim(),
+        pay_floor: payFloor != null ? String(payFloor) : "",
+        preferred_location: submitted.preferred_location.trim(),
+        work_style: submitted.work_style,
+        willing_to_relocate: submitted.willing_to_relocate,
+      };
       await persist({
         data: {
-          target_roles: form.target_roles.trim() || null,
+          target_roles: saved.target_roles || null,
           pay_floor: payFloor,
-          preferred_location: form.preferred_location.trim() || null,
-          work_style: form.work_style,
-          willing_to_relocate: form.willing_to_relocate,
+          preferred_location: saved.preferred_location || null,
+          work_style: saved.work_style,
+          willing_to_relocate: saved.willing_to_relocate,
         },
       });
+      // Only adopt the normalized saved values if the form still holds
+      // what was submitted — edits made while the save was in flight must
+      // not be wiped. The snapshot always advances to the saved state, so
+      // any such edits correctly read as unsaved.
+      if (JSON.stringify(formRef.current) === JSON.stringify(submitted)) {
+        setForm(saved);
+      }
+      setSnapshot(JSON.stringify(saved));
       await queryClient.invalidateQueries({ queryKey: ["profile"] });
       toast.success("Preferences saved");
     } catch (err) {
@@ -916,9 +955,16 @@ function JobPreferencesSection() {
             </p>
           </div>
         </div>
-        <Button type="submit" disabled={saving || isLoading || isError}>
-          {saving ? "Saving…" : "Save preferences"}
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={saving || isLoading || isError}>
+            {saving ? "Saving…" : "Save preferences"}
+          </Button>
+          {isDirty && (
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              Unsaved changes
+            </span>
+          )}
+        </div>
       </form>
     </section>
   );
