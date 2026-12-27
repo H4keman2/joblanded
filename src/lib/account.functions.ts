@@ -52,12 +52,18 @@ export const saveProfile = createServerFn({ method: "POST" })
     if (readError) throw new Error(readError.message);
 
     if (existing) {
-      const { error } = await context.supabase
+      // A zero-row update (profile deleted in another tab between the read
+      // above and this write) must not report success while the save
+      // vanishes — same guard as the jobs/resume updates.
+      const { data: row, error } = await context.supabase
         .from("profiles")
         .update(values)
         .eq("id", existing.id)
-        .eq("user_id", context.userId);
+        .eq("user_id", context.userId)
+        .select("id")
+        .maybeSingle();
       if (error) throw new Error(error.message);
+      if (!row) throw new Error("Your profile no longer exists — it may have been deleted.");
     } else {
       const { error } = await context.supabase
         .from("profiles")
@@ -101,12 +107,18 @@ export const saveJobPreferences = createServerFn({ method: "POST" })
     if (readError) throw new Error(readError.message);
 
     if (existing) {
-      const { error } = await context.supabase
+      // A zero-row update (profile deleted in another tab between the read
+      // above and this write) must not report success while the save
+      // vanishes — same guard as the jobs/resume updates.
+      const { data: row, error } = await context.supabase
         .from("profiles")
         .update(values)
         .eq("id", existing.id)
-        .eq("user_id", context.userId);
+        .eq("user_id", context.userId)
+        .select("id")
+        .maybeSingle();
       if (error) throw new Error(error.message);
+      if (!row) throw new Error("Your profile no longer exists — it may have been deleted.");
     } else {
       const { error } = await context.supabase
         .from("profiles")
