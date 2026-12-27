@@ -140,7 +140,10 @@ export const recordApplicationEvent = createServerFn({ method: "POST" })
       if (data.applyStatus && suggested) {
         const appliedDate = data.eventDate ?? data.today ?? new Date().toISOString().slice(0, 10);
         const shouldStampApplied = suggested !== "saved" && !app.date_applied;
-        const { error: updateError } = await supabase
+        // Zero rows here means the application was deleted after the read
+        // above — recording the event anyway would report success while
+        // the status change (and its follow-up stamp) vanished.
+        const { data: updated, error: updateError } = await supabase
           .from("applications")
           .update({
             status: suggested,
@@ -149,8 +152,11 @@ export const recordApplicationEvent = createServerFn({ method: "POST" })
               : {}),
           })
           .eq("id", data.applicationId)
-          .eq("user_id", userId);
+          .eq("user_id", userId)
+          .select("id")
+          .maybeSingle();
         if (updateError) throw new Error(updateError.message);
+        if (!updated) throw new Error("Application not found");
       }
     }
 

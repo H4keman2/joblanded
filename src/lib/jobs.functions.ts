@@ -180,12 +180,18 @@ export async function createJobForUser(
     // the row and the toast said "Already saved", but it stayed archived and
     // invisible in the active list. Saving it again means they want it back.
     if (existing.archived_at) {
-      const { error: restoreError } = await supabase
+      const { data: restoredRow, error: restoreError } = await supabase
         .from("jobs")
         .update({ archived_at: null })
         .eq("id", existing.id)
-        .eq("user_id", userId);
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
       if (restoreError) throw new Error(restoreError.message);
+      // Deleted between the dedupe read and here: don't claim a restore
+      // (and an "already saved" toast) for a posting that no longer exists.
+      if (!restoredRow)
+        throw new Error("That posting no longer exists — it may have been deleted.");
       job = { ...existing, archived_at: null };
       restored = true;
     }
