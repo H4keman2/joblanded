@@ -131,6 +131,11 @@ describe("addJobInput sourceUrl", () => {
     expect(addJobInput.safeParse({ description, sourceUrl: "" }).success).toBe(true);
   });
 
+  it("truncates an oversized posting instead of rejecting it", () => {
+    const parsed = addJobInput.parse({ description: "x".repeat(50_000), sourceUrl: "" });
+    expect(parsed.description).toHaveLength(30_000);
+  });
+
   it("rejects non-http schemes that would render as hrefs", () => {
     expect(addJobInput.safeParse({ description, sourceUrl: "javascript:alert(1)" }).success).toBe(
       false,

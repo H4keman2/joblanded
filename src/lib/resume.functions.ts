@@ -3,9 +3,19 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { callAI } from "@/lib/ai";
 
+// The parser AI only ever reads the first 40k characters, so raw text
+// past that is pure bloat stored verbatim and re-shipped to the browser
+// on every resume load (an 8 MB .txt upload became a multi-MB row).
+export const RESUME_TEXT_MAX = 40000;
+
 const parseInput = z.object({
-  rawText: z.string().min(30, "Resume text is too short"),
-  fileUrl: z.string().optional(),
+  // Truncate rather than reject, mirroring POSTING_TEXT_MAX: an oversized
+  // file/paste still parses, keeping exactly what the AI would have read.
+  rawText: z
+    .string()
+    .min(30, "Resume text is too short")
+    .transform((s) => s.slice(0, RESUME_TEXT_MAX)),
+  fileUrl: z.string().max(2000).optional(),
 });
 
 const PARSE_PROMPT = `You are a resume parser. Extract structured data from the resume text.
@@ -33,11 +43,17 @@ export const parseResume = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
-    const parsed = await callAI(supabase, userId, PARSE_PROMPT, data.rawText.slice(0, 40000), {
-      bucket: "parse-resume",
-      limit: 15,
-      windowMinutes: 60,
-    });
+    const parsed = await callAI(
+      supabase,
+      userId,
+      PARSE_PROMPT,
+      data.rawText.slice(0, RESUME_TEXT_MAX),
+      {
+        bucket: "parse-resume",
+        limit: 15,
+        windowMinutes: 60,
+      },
+    );
 
     const { data: row, error } = await supabase
       .from("resumes")

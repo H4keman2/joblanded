@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { addJob } from "@/lib/jobs.functions";
+import { addJob, POSTING_TEXT_MAX } from "@/lib/jobs.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,7 +75,9 @@ function QuickSavePage() {
   const create = useServerFn(addJob);
 
   const [sourceUrl, setSourceUrl] = useState(search.url ?? "");
-  const [description, setDescription] = useState(search.text ?? "");
+  // Share-target text bypasses the textarea's maxLength — cap it to what
+  // the server keeps so the form never holds text that would be dropped.
+  const [description, setDescription] = useState((search.text ?? "").slice(0, POSTING_TEXT_MAX));
 
   const save = useMutation({
     mutationFn: () =>
@@ -147,6 +149,7 @@ function QuickSavePage() {
           <Textarea
             id="quick-text"
             rows={6}
+            maxLength={POSTING_TEXT_MAX}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Paste the posting here if the link needs a login…"

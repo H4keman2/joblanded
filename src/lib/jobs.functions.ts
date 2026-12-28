@@ -113,8 +113,14 @@ async function fetchJobDescriptionFromUrl(url: string): Promise<string> {
       "Could not read enough text from that page (some sites need JavaScript to show the posting). Paste the description instead.",
     );
   }
-  return text.slice(0, 30000);
+  return text.slice(0, POSTING_TEXT_MAX);
 }
+
+// Every consumer of a stored posting already slices it (extraction AI
+// 30k, tailoring 20k, assist/review 12k), so text past this cap is pure
+// storage/transfer bloat re-served on every load. Cap at the largest
+// slice so nothing the app actually uses is ever dropped.
+export const POSTING_TEXT_MAX = 30000;
 
 // Posting links render as hrefs (job detail, feed, tracker), so the scheme
 // is checked server-side like applicationUrl: z.string().url() alone
@@ -132,7 +138,13 @@ const postingUrl = z
 
 export const addJobInput = z
   .object({
-    description: z.string().default(""),
+    // Truncate rather than reject: an oversized paste (or a share-target
+    // /save?text=… that bypasses the textareas' maxLength) still saves,
+    // keeping exactly the text the extraction AI would have read.
+    description: z
+      .string()
+      .default("")
+      .transform((s) => s.slice(0, POSTING_TEXT_MAX)),
     sourceUrl: postingUrl,
   })
   .refine((v) => v.description.trim().length >= 80 || !!v.sourceUrl, {
@@ -207,7 +219,7 @@ export async function createJobForUser(
       `Extract job posting metadata. Return ONLY JSON:
 {"title": string, "company": string | null, "location": string | null, "pay_min": number | null, "pay_max": number | null}
 Pay values are annual USD numbers when stated, otherwise null. Never invent facts.`,
-      description.slice(0, 30000),
+      description.slice(0, POSTING_TEXT_MAX),
       { bucket: "add-job", limit: 20, windowMinutes: 60 },
     );
 

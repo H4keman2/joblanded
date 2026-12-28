@@ -2,7 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getLatestResume, parseResume, saveParsedResume } from "@/lib/resume.functions";
+import {
+  getLatestResume,
+  parseResume,
+  RESUME_TEXT_MAX,
+  saveParsedResume,
+} from "@/lib/resume.functions";
 import { extractPdfText } from "@/lib/pdf-text";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
@@ -168,7 +173,7 @@ function ResumePage() {
       const parsed = normalizeParsed(resume.parsed_json);
       setDraft(parsed);
       setSnapshot(JSON.stringify(parsed));
-      setRawText(resume.raw_text ?? "");
+      setRawText((resume.raw_text ?? "").slice(0, RESUME_TEXT_MAX));
       setListText({});
     }
   }, [resume]);
@@ -259,8 +264,17 @@ function ResumePage() {
     setExtracting(true);
     try {
       const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-      const text = isPdf ? await extractPdfText(file) : await file.text();
-      if (text.trim().length < 30) throw new Error("Couldn't read enough text from that file.");
+      const extracted = isPdf ? await extractPdfText(file) : await file.text();
+      if (extracted.trim().length < 30)
+        throw new Error("Couldn't read enough text from that file.");
+      // The parser only reads the first RESUME_TEXT_MAX characters; keep
+      // the form (and the stored row) to that instead of holding a
+      // multi-MB text file whole.
+      const text = extracted.slice(0, RESUME_TEXT_MAX);
+      if (text.length < extracted.length)
+        toast.info(
+          `That file had more text than a resume needs — using the first ${RESUME_TEXT_MAX.toLocaleString()} characters.`,
+        );
       setRawText(text);
       if (isPdf) {
         requestParse(text);
@@ -375,6 +389,7 @@ function ResumePage() {
                 onChange={(e) => setRawText(e.target.value)}
                 placeholder="Paste your resume text here…"
                 aria-label="Resume text"
+                maxLength={RESUME_TEXT_MAX}
                 className="min-h-56 text-sm leading-relaxed"
               />
               <p className="text-xs text-muted-foreground">
@@ -409,6 +424,7 @@ function ResumePage() {
               onChange={(e) => setRawText(e.target.value)}
               placeholder="Paste your resume text here…"
               aria-label="Resume text"
+              maxLength={RESUME_TEXT_MAX}
               className="min-h-56 text-sm leading-relaxed"
             />
 

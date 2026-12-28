@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Hint } from "@/components/ui/hint";
-import { setJobArchived } from "@/lib/jobs.functions";
+import { POSTING_TEXT_MAX, setJobArchived } from "@/lib/jobs.functions";
 import { RejectArchiveDialog } from "@/components/jobs/RejectArchiveDialog";
 import { ProAssist } from "@/components/applications/ProAssist";
 import { InboxPanel } from "@/components/applications/InboxPanel";
@@ -461,6 +461,7 @@ function ApplicationsPage() {
               <Textarea
                 id="app-description"
                 autoFocus
+                maxLength={POSTING_TEXT_MAX}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={10}

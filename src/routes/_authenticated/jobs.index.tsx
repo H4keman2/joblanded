@@ -2,7 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { addJob, deleteJob, listJobs, rankRoles, setJobArchived } from "@/lib/jobs.functions";
+import {
+  addJob,
+  deleteJob,
+  listJobs,
+  POSTING_TEXT_MAX,
+  rankRoles,
+  setJobArchived,
+} from "@/lib/jobs.functions";
 import { usePro } from "@/lib/pro-store";
 import { JobRecommendations } from "@/components/jobs/JobRecommendations";
 import { EditJobDialog, type EditableJob } from "@/components/jobs/EditJobDialog";
@@ -299,6 +306,7 @@ function JobsPage() {
               <Textarea
                 id="description"
                 autoFocus
+                maxLength={POSTING_TEXT_MAX}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={10}
