@@ -23,6 +23,26 @@ export interface AiRateLimit {
  * shared quota for everyone else. Centralizing it here means the limit only
  * needs to be added, audited, or changed in one place.
  */
+/**
+ * Parses the model's reply, requiring a plain JSON object. The gateway is
+ * asked for `json_object`, but a reply of `null`, `[]`, or `"text"` still
+ * parses cleanly — and every caller reads fields off the result, so a
+ * non-object would crash downstream (or get stored and brick a page on
+ * every later load) instead of failing here with a retryable message.
+ */
+export function parseAiObject(content: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new Error("The AI returned an unexpected response. Please try again.");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("The AI returned an unexpected response. Please try again.");
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export async function callAI(
   supabase: SupabaseClient<Database>,
   userId: string,
@@ -57,9 +77,5 @@ export async function callAI(
 
   const payload = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = payload.choices?.[0]?.message?.content ?? "{}";
-  try {
-    return JSON.parse(content) as Record<string, unknown>;
-  } catch {
-    throw new Error("The AI returned an unexpected response. Please try again.");
-  }
+  return parseAiObject(content);
 }
