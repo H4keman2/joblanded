@@ -173,6 +173,8 @@ function AccountPage() {
   // --- Email ---
   const [changingEmail, setChangingEmail] = useState(false);
   const [newEmail, setNewEmail] = useState("");
+  const newEmailRef = useRef(newEmail);
+  newEmailRef.current = newEmail;
   const emailMutation = useMutation({
     mutationFn: async (email: string) => {
       const { error } = await supabase.auth.updateUser({ email });
@@ -180,8 +182,12 @@ function AccountPage() {
     },
     onSuccess: (_r, email) => {
       toast.success(`Confirmation link sent to ${email}. Click it to finish changing your email.`);
-      setChangingEmail(false);
-      setNewEmail("");
+      // Only close/clear if the field still holds what was submitted —
+      // a correction typed while the request was in flight must survive.
+      if (newEmailRef.current === email) {
+        setChangingEmail(false);
+        setNewEmail("");
+      }
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -191,16 +197,22 @@ function AccountPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const newPasswordRef = useRef(newPassword);
+  newPasswordRef.current = newPassword;
   const passwordMutation = useMutation({
     mutationFn: async (password: string) => {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_r, password) => {
       toast.success("Password updated");
-      setChangingPassword(false);
-      setNewPassword("");
-      setConfirmPassword("");
+      // Same mid-flight guard as the email form: edits typed while the
+      // update was in flight are a new intended password, not leftovers.
+      if (newPasswordRef.current === password) {
+        setChangingPassword(false);
+        setNewPassword("");
+        setConfirmPassword("");
+      }
     },
     onError: (e: Error) => toast.error(e.message),
   });
