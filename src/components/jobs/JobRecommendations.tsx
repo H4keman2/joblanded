@@ -91,8 +91,11 @@ export function JobRecommendations() {
     if (primed.current || resume.isLoading || !pro.isPro) return;
     primed.current = true;
     const parsed = (resume.data?.parsed_json as Parsed | null) ?? {};
-    const defaultKeyword = parsed.titles?.[0] ?? "";
-    const defaultLocation = parsed.location ?? "";
+    // parsed_json is model output stored verbatim — shape drift (titles as a
+    // string, location as a non-string) must not crash the prefill effect.
+    const firstTitle = Array.isArray(parsed.titles) ? parsed.titles[0] : undefined;
+    const defaultKeyword = typeof firstTitle === "string" ? firstTitle : "";
+    const defaultLocation = typeof parsed.location === "string" ? parsed.location : "";
     setKeyword(defaultKeyword.slice(0, 200));
     setLocation(defaultLocation.slice(0, 200));
     search.mutate({
