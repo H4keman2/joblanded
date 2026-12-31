@@ -74,7 +74,14 @@ function payLine(job: { pay_min?: number | null; pay_max?: number | null } | nul
 function normalize(content: string): TailorDraft {
   let raw: Record<string, unknown> = {};
   try {
-    raw = JSON.parse(content) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(content);
+    // Legacy rows stored before the AI-reply object guard can hold "null"
+    // (or an array/string); reading fields off null threw at render and
+    // bricked the whole job page, delete-version button included. Render
+    // those as an empty draft the user can delete instead.
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      raw = parsed as Record<string, unknown>;
+    }
   } catch {
     raw = {};
   }
