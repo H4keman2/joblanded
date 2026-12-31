@@ -133,38 +133,73 @@ export const exportAccountData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
+    // PostgREST caps a single response (~1000 rows by default), so an
+    // unpaged select silently truncates a large account's export. Page
+    // through each table in stable id order until a short page arrives.
+    const PAGE_SIZE = 1000;
+    const fetchAll = async <Row>(
+      page: (
+        from: number,
+        to: number,
+      ) => PromiseLike<{ data: Row[] | null; error: { message: string } | null }>,
+    ): Promise<Row[]> => {
+      const rows: Row[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await page(from, from + PAGE_SIZE - 1);
+        if (error) throw new Error(error.message);
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE_SIZE) return rows;
+      }
+    };
     const [profile, resumes, jobs, matches, tailoredDocuments, applications, applicationEvents] =
       await Promise.all([
         supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
-        supabase.from("resumes").select("*").eq("user_id", userId),
-        supabase.from("jobs").select("*").eq("user_id", userId),
-        supabase.from("matches").select("*").eq("user_id", userId),
-        supabase.from("tailored_documents").select("*").eq("user_id", userId),
-        supabase.from("applications").select("*").eq("user_id", userId),
+        fetchAll((from, to) =>
+          supabase.from("resumes").select("*").eq("user_id", userId).order("id").range(from, to),
+        ),
+        fetchAll((from, to) =>
+          supabase.from("jobs").select("*").eq("user_id", userId).order("id").range(from, to),
+        ),
+        fetchAll((from, to) =>
+          supabase.from("matches").select("*").eq("user_id", userId).order("id").range(from, to),
+        ),
+        fetchAll((from, to) =>
+          supabase
+            .from("tailored_documents")
+            .select("*")
+            .eq("user_id", userId)
+            .order("id")
+            .range(from, to),
+        ),
+        fetchAll((from, to) =>
+          supabase
+            .from("applications")
+            .select("*")
+            .eq("user_id", userId)
+            .order("id")
+            .range(from, to),
+        ),
         // Logged email events are user data too — without them the export
         // silently drops the inbox history behind each application.
-        supabase.from("application_events").select("*").eq("user_id", userId),
+        fetchAll((from, to) =>
+          supabase
+            .from("application_events")
+            .select("*")
+            .eq("user_id", userId)
+            .order("id")
+            .range(from, to),
+        ),
       ]);
-    for (const result of [
-      profile,
-      resumes,
-      jobs,
-      matches,
-      tailoredDocuments,
-      applications,
-      applicationEvents,
-    ]) {
-      if (result.error) throw new Error(result.error.message);
-    }
+    if (profile.error) throw new Error(profile.error.message);
     return {
       exported_at: new Date().toISOString(),
       profile: profile.data,
-      resumes: resumes.data ?? [],
-      jobs: jobs.data ?? [],
-      matches: matches.data ?? [],
-      tailored_documents: tailoredDocuments.data ?? [],
-      applications: applications.data ?? [],
-      application_events: applicationEvents.data ?? [],
+      resumes,
+      jobs,
+      matches,
+      tailored_documents: tailoredDocuments,
+      applications,
+      application_events: applicationEvents,
     };
   });
 
@@ -238,7 +273,11 @@ export const getApplicationStats = createServerFn({ method: "GET" })
       .toISOString()
       .slice(0, 10);
 
-    const [resumes, tailored, jobs, applications, jobsThisWeek, applicationsThisWeek] =
+    // Per-status exact counts, not a status-column fetch: PostgREST caps a
+    // response at ~1000 rows, so counting fetched rows would silently
+    // under-report the funnel for a large tracker.
+    const statuses = ["saved", "applied", "interviewing", "offer", "rejected"] as const;
+    const [resumes, tailored, jobs, statusCounts, jobsThisWeek, applicationsThisWeek] =
       await Promise.all([
         supabase.from("resumes").select("id", { count: "exact", head: true }).eq("user_id", userId),
         supabase
@@ -247,7 +286,15 @@ export const getApplicationStats = createServerFn({ method: "GET" })
           .eq("user_id", userId)
           .eq("type", "tailor_version"),
         supabase.from("jobs").select("id", { count: "exact", head: true }).eq("user_id", userId),
-        supabase.from("applications").select("status").eq("user_id", userId),
+        Promise.all(
+          statuses.map((status) =>
+            supabase
+              .from("applications")
+              .select("id", { count: "exact", head: true })
+              .eq("user_id", userId)
+              .eq("status", status),
+          ),
+        ),
         supabase
           .from("jobs")
           .select("id", { count: "exact", head: true })
@@ -264,15 +311,17 @@ export const getApplicationStats = createServerFn({ method: "GET" })
     if (resumes.error) throw new Error(resumes.error.message);
     if (tailored.error) throw new Error(tailored.error.message);
     if (jobs.error) throw new Error(jobs.error.message);
-    if (applications.error) throw new Error(applications.error.message);
+    for (const result of statusCounts) {
+      if (result.error) throw new Error(result.error.message);
+    }
     if (jobsThisWeek.error) throw new Error(jobsThisWeek.error.message);
     if (applicationsThisWeek.error) throw new Error(applicationsThisWeek.error.message);
 
     const byStatus = { saved: 0, applied: 0, interviewing: 0, offer: 0, rejected: 0 };
-    for (const row of applications.data ?? []) {
-      const key = row.status as keyof typeof byStatus;
-      if (key in byStatus) byStatus[key] += 1;
-    }
+    statuses.forEach((status, i) => {
+      byStatus[status] = statusCounts[i]?.count ?? 0;
+    });
+    const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
 
     return {
       resumesCount: resumes.count ?? 0,
@@ -280,6 +329,6 @@ export const getApplicationStats = createServerFn({ method: "GET" })
       jobsCount: jobs.count ?? 0,
       jobsAddedThisWeek: jobsThisWeek.count ?? 0,
       applicationsThisWeek: applicationsThisWeek.count ?? 0,
-      applications: { ...byStatus, total: (applications.data ?? []).length },
+      applications: { ...byStatus, total },
     };
   });
