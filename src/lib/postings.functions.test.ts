@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSections,
   normalizePostingIndexes,
   splitPostings,
   splitPostingsDetailed,
@@ -67,5 +68,23 @@ describe("normalizePostingIndexes", () => {
 
   it("falls back to the smallest unused slot when the row position is taken", () => {
     expect(normalizePostingIndexes([1, 1], 2)).toEqual([1, 0]);
+  });
+});
+
+describe("buildSections education", () => {
+  it("survives null and malformed education entries in stored parsed_json", () => {
+    const sections = buildSections(
+      {
+        education: [
+          null,
+          "not an object",
+          { degree: "BS", school: "UTampa", year: 2017 },
+          { degree: { nested: true }, school: "LSU", year: null },
+        ],
+      },
+      "raw resume text",
+    );
+    const education = sections.find((s) => s.name === "Education");
+    expect(education?.content).toBe("BS · UTampa · 2017\nLSU");
   });
 });

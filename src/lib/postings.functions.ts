@@ -85,7 +85,7 @@ export function normalizePostingIndexes(raw: unknown[], count: number): number[]
   });
 }
 
-function buildSections(parsed: Record<string, unknown>, rawText: string) {
+export function buildSections(parsed: Record<string, unknown>, rawText: string) {
   const sections: { name: string; content: string }[] = [];
   const summary = typeof parsed["summary"] === "string" ? parsed["summary"] : "";
   if (summary.trim()) sections.push({ name: "Summary", content: summary });
@@ -100,9 +100,24 @@ function buildSections(parsed: Record<string, unknown>, rawText: string) {
   if (achievements.length)
     sections.push({ name: "Achievements", content: achievements.join("\n") });
 
+  // Stored parsed_json is model output: entries can be null or carry
+  // non-string fields, which used to crash the compare (null entry) or
+  // render "[object Object]". Keep only plain-object entries and
+  // string/number fields.
   const education = Array.isArray(parsed["education"])
-    ? (parsed["education"] as Record<string, unknown>[])
-        .map((e) => [e["degree"], e["school"], e["year"]].filter(Boolean).join(" · "))
+    ? (parsed["education"] as unknown[])
+        .filter(
+          (e): e is Record<string, unknown> => !!e && typeof e === "object" && !Array.isArray(e),
+        )
+        .map((e) =>
+          [e["degree"], e["school"], e["year"]]
+            .filter(
+              (v): v is string | number =>
+                (typeof v === "string" && !!v.trim()) ||
+                (typeof v === "number" && Number.isFinite(v)),
+            )
+            .join(" · "),
+        )
         .filter(Boolean)
     : [];
   if (education.length) sections.push({ name: "Education", content: education.join("\n") });
