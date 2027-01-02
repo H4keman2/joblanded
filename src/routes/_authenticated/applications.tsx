@@ -355,6 +355,14 @@ function ApplicationsPage() {
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
 
+  // Latest editor state for save callbacks: both editors share one slot, so
+  // a save landing after the user opened another row's editor (or reopened
+  // this one and typed) must not close/clear that newer draft.
+  const followUpEditorRef = useRef({ id: addingFollowUpId, draft: draftFollowUpDate });
+  followUpEditorRef.current = { id: addingFollowUpId, draft: draftFollowUpDate };
+  const notesEditorRef = useRef({ id: editingNotesId, draft: draftNotes });
+  notesEditorRef.current = { id: editingNotesId, draft: draftNotes };
+
   async function handleRejectDecide(archiveIt: boolean) {
     if (!rejectTarget) return;
     // Sequence the writes and close the dialog only once they land: firing
@@ -821,10 +829,14 @@ function ApplicationsPage() {
                                   // Stay open on failure so the error toast
                                   // isn't the end of the attempt. The draft
                                   // stays in state, so the user can retry
-                                  // it as-is.
+                                  // it as-is. On success, close only if this
+                                  // row's editor still holds what was saved.
                                   onSuccess: () => {
-                                    setEditingNotesId(null);
-                                    setDraftNotes("");
+                                    const cur = notesEditorRef.current;
+                                    if (cur.id === app.id && cur.draft === draftNotes) {
+                                      setEditingNotesId(null);
+                                      setDraftNotes("");
+                                    }
                                   },
                                 },
                               )
@@ -960,10 +972,15 @@ function ApplicationsPage() {
                                       // Stay open on failure so the error
                                       // toast isn't the end of the attempt.
                                       // The picked date stays in state, so
-                                      // the user can retry it as-is.
+                                      // the user can retry it as-is. On
+                                      // success, close only if this row's
+                                      // picker still holds what was saved.
                                       onSuccess: () => {
-                                        setAddingFollowUpId(null);
-                                        setDraftFollowUpDate("");
+                                        const cur = followUpEditorRef.current;
+                                        if (cur.id === app.id && cur.draft === next) {
+                                          setAddingFollowUpId(null);
+                                          setDraftFollowUpDate("");
+                                        }
                                       },
                                     },
                                   );
@@ -984,8 +1001,14 @@ function ApplicationsPage() {
                                         },
                                         {
                                           onSuccess: () => {
-                                            setAddingFollowUpId(null);
-                                            setDraftFollowUpDate("");
+                                            const cur = followUpEditorRef.current;
+                                            if (
+                                              cur.id === app.id &&
+                                              cur.draft === draftFollowUpDate
+                                            ) {
+                                              setAddingFollowUpId(null);
+                                              setDraftFollowUpDate("");
+                                            }
                                           },
                                         },
                                       )
