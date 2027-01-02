@@ -684,8 +684,15 @@ function ApplicationsPage() {
               {applications.data!.map((app) => {
                 const job = jobOf(app);
                 const submitted = app.status !== "saved";
+                // Rejected rows keep their applied date but no follow-up
+                // nag, even if a follow-up date was stamped before the
+                // rejection landed.
+                const showFollowUp = app.status !== "rejected";
                 const overdue =
-                  !app.follow_up_sent && !!app.follow_up_date && app.follow_up_date < today;
+                  showFollowUp &&
+                  !app.follow_up_sent &&
+                  !!app.follow_up_date &&
+                  app.follow_up_date < today;
                 return (
                   <li key={app.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -880,14 +887,14 @@ function ApplicationsPage() {
                       </div>
                     )}
 
-                    {submitted && (app.date_applied || app.follow_up_date) && (
+                    {submitted && (app.date_applied || (showFollowUp && app.follow_up_date)) && (
                       <div className="flex flex-wrap items-center gap-3 rounded-md bg-secondary/40 px-3 py-2 text-xs">
                         {app.date_applied && (
                           <span className="text-muted-foreground">
                             Applied {formatDate(app.date_applied)}
                           </span>
                         )}
-                        {app.follow_up_date && (
+                        {showFollowUp && app.follow_up_date && (
                           <>
                             <span
                               className={
@@ -947,7 +954,8 @@ function ApplicationsPage() {
                             )}
                           </>
                         )}
-                        {!app.follow_up_date &&
+                        {showFollowUp &&
+                          !app.follow_up_date &&
                           (addingFollowUpId === app.id ? (
                             <span className="flex items-center gap-1">
                               <Input

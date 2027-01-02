@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { callAI } from "@/lib/ai";
-import { addBusinessDays } from "@/lib/applications.functions";
+import { firstAppliedStamp } from "@/lib/applications.functions";
 import { isRealDate } from "@/lib/dates";
 import {
   APPLICATION_EVENT_TYPES,
@@ -147,9 +147,7 @@ export const recordApplicationEvent = createServerFn({ method: "POST" })
           .from("applications")
           .update({
             status: suggested,
-            ...(shouldStampApplied
-              ? { date_applied: appliedDate, follow_up_date: addBusinessDays(appliedDate, 2) }
-              : {}),
+            ...(shouldStampApplied ? firstAppliedStamp(suggested, appliedDate) : {}),
           })
           .eq("id", data.applicationId)
           .eq("user_id", userId)

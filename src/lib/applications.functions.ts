@@ -37,6 +37,16 @@ export function addBusinessDays(dateStr: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// Dates stamped the first time a role moves past "saved". A straight-to-
+// rejected move still records that an application happened, but gets no
+// follow-up date — there is nobody left to follow up with, and stamping
+// one left a permanent "Follow-up overdue" nag on the rejected row.
+export function firstAppliedStamp(status: ApplicationStatus, appliedDate: string) {
+  return status === "rejected"
+    ? { date_applied: appliedDate }
+    : { date_applied: appliedDate, follow_up_date: addBusinessDays(appliedDate, 2) };
+}
+
 const APPLICATION_COLUMNS =
   "id, status, date_applied, follow_up_date, follow_up_sent, notes, created_at, job_id, application_url";
 
@@ -145,9 +155,7 @@ export const updateApplicationStatus = createServerFn({ method: "POST" })
       .from("applications")
       .update({
         status: data.status,
-        ...(shouldStampApplied
-          ? { date_applied: appliedDate, follow_up_date: addBusinessDays(appliedDate, 2) }
-          : {}),
+        ...(shouldStampApplied ? firstAppliedStamp(data.status, appliedDate) : {}),
       })
       .eq("id", data.id)
       .eq("user_id", context.userId)
@@ -211,9 +219,7 @@ export const setJobStatus = createServerFn({ method: "POST" })
         : data.applicationUrl
           ? { application_url: data.applicationUrl }
           : {}),
-      ...(shouldStampApplied
-        ? { date_applied: appliedDate, follow_up_date: addBusinessDays(appliedDate, 2) }
-        : {}),
+      ...(shouldStampApplied ? firstAppliedStamp(data.status, appliedDate) : {}),
     };
 
     const query = existing
